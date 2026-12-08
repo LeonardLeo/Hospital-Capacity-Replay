@@ -88,3 +88,29 @@ class CatalogueTests(unittest.TestCase):
         result=parse_catalogue("https://www.england.nhs.uk/a/",'<a href="data.csv">Data</a>')
         self.assertEqual(result["status"],"discovered")
         self.assertIsNone(result["links"][0]["published_on"])
+
+class WorkbookTests(unittest.TestCase):
+    def test_exact_sheet_and_excel_date(self):
+        from openpyxl import Workbook
+        from datetime import date
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"fixture.xlsx"
+            book=Workbook()
+            ws=book.active
+            ws.title="Reviewed sheet"
+            ws.append(["Fixture title"])
+            ws.append(["Code","Name","Date","Open","Occupied"])
+            ws.append(["R01","Fixture",date(2026,2,1),100,91])
+            book.save(path)
+            book.close()
+            profile={"scope":SCOPE,"mapping_evidence":"Synthetic workbook fixture",
+                     "source_sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+                     "header_row":2,"sheet":"Reviewed sheet","date_format":"%Y-%m-%d",
+                     "trust_codes":["R01"],"columns":{"trust_code":"Code","trust_name":"Name",
+                     "observed_on":"Date","beds_open":["Open"],"beds_occupied":["Occupied"]}}
+            raw,manifest=normalize(path,profile)
+            self.assertEqual(list(csv.reader(io.StringIO(raw.decode())))[1],["R01","Fixture","2026-02-01","100","91"])
+            self.assertEqual(manifest["rows"][0]["source_row"],3)
+            profile["sheet"]="Unknown"
+            with self.assertRaisesRegex(ValueError,"exact workbook sheet"):
+                normalize(path,profile)
