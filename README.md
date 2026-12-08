@@ -1,111 +1,117 @@
 # Hospital Capacity Replay
 
-## NHS research atlas
+Hospital bed occupancy is easy to describe after the event. Forecasting it is more difficult, particularly when the underlying reports are published or revised after the date they describe.
 
-The real-data interface covers monthly capacity, daily winter replay, retrospective forecast evaluation and a source register. Build it locally from the uploaded files:
+This project explores both problems. The NHS research atlas examines actual English hospital capacity and tests next-day occupancy forecasts. A separate synthetic replay demonstrates the difference between observation dates and the dates when information becomes available.
+
+## What the research found
+
+On 10,033 matched provider-day observations from 131 hospitals, a simple pooled regression improved on yesterday's occupancy as a forecast. Excluding each tested hospital from model fitting retained most of that improvement.
+
+| Point forecast | MAE (percentage points) |
+| --- | ---: |
+| Previous day | 1.8205 |
+| Same weekday | 2.1569 |
+| Seven-day mean | 1.8550 |
+| Adaptive baseline selection | 1.8326 |
+| Beds-only ridge regression | 1.6331 |
+| Ridge with operational context | 1.6396 |
+| Provider-disjoint ridge | 1.6472 |
+
+The beds-only model reduced MAE by 10.29% overall and improved 110 of 131 providers. The provider-disjoint experiment reduced MAE by 9.52%, with improvement in each of its five groups and all three evaluation months. Adding discharge and ambulance features did not improve overall MAE.
+
+Across a separate matched calibration population of 8,199 observations, beds-only ridge reduced the Brier score from 0.10057 to 0.08532. The original nominal 80% intervals covered 74.07% of outcomes. A conservative rank alternative covered 86.01% but produced wider intervals and a worse interval score. Both alternatives remain available.
+
+These are retrospective findings from one consolidated winter, not independent-season or real-time validation. The pressure and alert thresholds are experimental parameters, not clinical recommendations.
+
+## Explore the atlas
+
+The browser application is self-contained and does not need a running web server.
+
+| View | What to explore |
+| --- | --- |
+| Monthly capacity | Compare national, regional, ICB and provider-level occupancy and capacity across 24 reporting months. |
+| Winter replay | Inspect original daily observations, forecast baselines, capacity sensitivity and operational context. |
+| Forecast evaluation | Compare matched baseline, adaptive and pooled-regression errors by date and provider. |
+| Research findings | Examine paired error gains, cluster and calendar-block sensitivity intervals, reliability plots and prediction interval alternatives. |
+| Provider transfer | Compare models fitted without the test providers, investigate deterioration and trace additional forecast errors to original workbook cells. |
+| Source register | Review workbook mappings, file hashes, coverage and source definitions. |
+
+Generated browser screenshots and runnable HTML are available in the `nhs-source-audit` artefact from the [validation workflow](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml). Use a successful run for the revision being inspected.
+
+## Run the NHS atlas
+
+Python 3.11 or later. The original NHS files are included under `data/`.
 
 ```bash
-pip install -r requirements-data.txt
+python -m pip install -r requirements-data.txt
 python -m capacity.atlas
 ```
 
-Open `results/atlas.html` in a browser. The separate monthly-only build (`python -m capacity.atlas --monthly-only --output results/monthly-atlas.html`) remains available if daily source mapping fails. The winter series spans 24 November 2025 to 29 March 2026. The fixed evaluation period starts 12 January 2026. Published-date replay remains a synthetic experiment until original versioned releases are verified. See the workflow's `nhs-source-audit` artefact for generated HTML, source audit and fresh screenshots, when the respective steps succeed.
+Open `results/atlas.html` in a browser. The build checks source mappings, independently calculated forecast metrics and the fixed evaluation populations before writing the research artefacts.
 
-Hospital bed occupancy changes from one day to the next. A forecast can look accurate in hindsight if it uses information that had not yet been published at the time of the prediction.
+A separate monthly-only build is available:
 
-Hospital Capacity Replay separates the observation date from the date on which the information became available. The workspace reconstructs a historical snapshot, produces a next-day baseline forecast and lets the researcher reveal the subsequent observation.
+```bash
+python -m capacity.atlas --monthly-only --output results/monthly-atlas.html
+```
 
-## Explore the workspace
+## Data and timing
 
-- **Capacity replay:** choose a trust, date, information mode and baseline. Inspect the latest known report, occupancy timeline, 28-day pressure calendar and three-trust comparison. Reveal the next observation when ready.
-- **Capacity scenario:** change open beds and demand independently. Review unoccupied capacity, unmet demand and the additional beds needed to bring the demand-to-capacity ratio down to 95%. These are arithmetic scenarios, not forecasts or clinical recommendations.
-- **Model evaluation:** compare the two information modes, common or model-specific scoring samples, point and calibrated sample sizes, errors, empirical coverage, alert outcomes and forecast availability.
+The monthly series contains 24 original CSV files and 202,464 source rows. It uses published adult general and acute bed totals, preserving the original geographic reporting levels. Monthly summaries are not used as daily forecast observations.
 
-The redesigned screenshots and runnable HTML are generated by the validation workflow. See [workflow runs](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml) for the latest successful artifacts. Earlier screenshots are not representative of this interface.
+The winter workbook covers 24 November 2025 to 29 March 2026, with 134 providers and 126 reporting dates. The adult general and acute metric refers to open and occupied beds at 8am. The national All Acute Trusts row remains separate from the training cohort. Discharge and ambulance mappings are checked against 92,232 original supplementary source cells. The COVID and NHS 111 workbooks are inventoried but not joined into the forecasting dataset.
 
-## Run the example
+The evaluation period begins on 12 January 2026. Models use earlier observations and weekly expanding training windows. The consolidated workbook states a publication date of 2 April 2026. That does not establish when individual earlier observations first became available. The real-data model evaluation therefore assumes daily availability retrospectively.
 
-Python 3.11 or later. The engine and example generator use the standard library.
+Original sources: [2024–25 bed availability](https://www.england.nhs.uk/statistics/statistical-work-areas/bed-availability-and-occupancy/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports-2024-25/), [2025–26 bed availability](https://www.england.nhs.uk/statistics/statistical-work-areas/bed-availability-and-occupancy/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports-25-26/) and [winter urgent and emergency care reports](https://www.england.nhs.uk/statistics/statistical-work-areas/uec-sitrep/urgent-and-emergency-care-daily-situation-reports-2025-26/).
+
+## Research outputs and methodology
+
+| Generated file | Contents |
+| --- | --- |
+| `monthly.json`, `winter-audit.json` | Source mappings, counts, provenance and file hashes |
+| `context-verification.json` | Independently checked discharge and ambulance values |
+| `cohort-evaluation.json`, `provider-evaluation.csv` | Matched baseline performance |
+| `forecast-diagnostics.json`, `pooled-model.json` | Adaptive diagnostics, regression forecasts and training cutoffs |
+| `forecast-robustness.json`, `forecast-uncertainty.json` | Paired error sensitivity, calibration and interval forecasts |
+| `provider-transfer.json` | Provider group membership, fit manifests and held-out predictions |
+| `provider-failure-analysis.json` | Provider characteristics and original source-cell references for additional errors |
+
+For reproduction details, read the [data contract](docs/data-contract.md), [winter source verification](docs/winter-verification.md), [temporal model contract](docs/temporal-model-contract.md), [robustness and uncertainty methodology](docs/forecast-robustness.md) and [provider transfer experiment](docs/provider-transfer.md).
+
+## Publication-aware replay
+
+The original demonstration uses three invented hospitals, a reproducible random seed and versioned synthetic reports. Unlike the consolidated NHS atlas, it can freeze the historical information available at the prediction date.
 
 ```bash
 python -m capacity.demo
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open http://127.0.0.1:8000/demo/. The example uses three invented trusts and a reproducible random seed. No displayed values are NHS observations. The initial replay is 12 January 2026 in publication mode. The generated HTML is self-contained and can also be opened directly in a browser.
+Open http://127.0.0.1:8000/demo/. The generated HTML can also be opened directly in a browser.
 
-## Forecast evaluation
-
-The first experiment compares the previous day, same weekday and seven-day mean baselines on common target dates. Earlier residuals provide an empirical interval and a threshold-exceedance estimate. The example uses 95% occupancy and a 50% probability alert threshold solely as research parameters.
-
-The daily simulation assumes retrospective observations were accessible on the day recorded. Published-release mode instead freezes each prediction at its historical origin and calibrates using the outcomes available at that date. Its same-weekday, latest-available and available seven-day mean baselines are evaluated separately from the daily simulation. The browser uses these frozen forecasts in replay and evaluation. The generated `demo/published-evaluation.json` records predictions, scoring vintage, outcome source references and model-specific and common-date metrics. Forecast availability counts issued point forecasts, including dates without a scored outcome.
-
-## Source data
-
-- [NHS England bed availability and occupancy, 2024–25](https://www.england.nhs.uk/statistics/statistical-work-areas/bed-availability-and-occupancy/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports-2024-25/)
-- [NHS England bed availability and occupancy, 2025–26](https://www.england.nhs.uk/statistics/statistical-work-areas/bed-availability-and-occupancy/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports/critical-care-and-general-acute-beds-urgent-and-emergency-care-daily-situation-reports-25-26/)
-- [Winter urgent and emergency care reports, 2025–26](https://www.england.nhs.uk/statistics/statistical-work-areas/uec-sitrep/urgent-and-emergency-care-daily-situation-reports-2025-26/)
-
-The intended metric is adult general and acute beds open and occupied at 8am. Do not combine different bed categories or incompatible definitions. See [data contract](docs/data-contract.md).
-
-```bash
-python -m capacity.acquire
-pip install -r requirements-data.txt
-python -m unittest discover -s tests -v
-pip install -r requirements-dev.txt
-playwright install chromium
-PYTHONPATH=. python tests/browser.py
-```
-
-The catalogue discovery step records available file links. It does not assign publication dates from filenames. A reviewed mapping adapter now supports local CSV and row-oriented Excel sources, with a source hash and row-level provenance manifest. The NHS catalogue currently returns no downloadable links in automated checks. The uploaded NHS monthly data is validated. The winter adapter checks the consolidated workbooks against their original daily calendar and column headings. BuildML integration is deferred until baseline evaluation and temporal validity are established.
-
-## Evaluate versioned releases
-
-After importing releases into a SQLite database, run:
+For reviewed versioned releases imported into SQLite, run:
 
 ```bash
 python -m capacity.backtest --db data/releases.sqlite --trust TRUST_CODE --start 2025-11-01 --end 2026-01-31 --scoring-as-of 2026-02-28 --output results/published.json
 ```
 
-The date range describes forecast targets. Each prediction is made at the end of the preceding day. The scoring date fixes the version of the observed outcome used for evaluation. It must be at least as late as the last target date. The latest-available and available seven-day mean baselines use the most recent published observation, rather than assuming yesterday's report is already available. The weekday baseline retains its exact seven-day lag. The seven-day mean requires seven consecutive observed dates.
+Each target forecast is frozen at the end of the previous day. The scoring date fixes the version of the observed outcome used for evaluation and must be at least as late as the last target date. The latest-available and available seven-day mean methods use published observations rather than assuming yesterday's report is already available. The seven-day mean requires seven consecutive observed dates. Calibration uses at least 30 earlier available outcomes in a 90-day window.
 
-The default calibration window is 90 days with at least 30 previously published outcomes. Model-specific and common-date metrics are reported separately, so a method cannot appear more accurate simply by declining difficult forecasts. Point and calibrated sample counts are also separated. These are research estimates, not operational or clinical recommendations.
-
-## NHS source data
-
-The original monthly files and five winter workbooks are supplied under `data/`. The monthly CSVs use a long-format period, organisation, metric and type structure. Each month has one reporting period, not a set of daily records. The monthly reader selects published adult G&A totals rather than adding separately rounded components; England, region and ICB All Type rows are kept separate from providers. Length-of-stay metrics in this source cover all ages and are explicitly labelled as such. Source row references and file SHA-256 hashes are retained. Unverified publication dates are not invented.
+## Tests
 
 ```bash
-python -m capacity.monthly
-python -m capacity.inspect_workbooks
+python -m pip install -r requirements-data.txt
+python -m unittest discover -s tests -v
+python -m pip install -r requirements-dev.txt
+playwright install chromium
+python -m capacity.demo
+python -m capacity.atlas
+PYTHONPATH=. python tests/browser.py
+PYTHONPATH=. python tests/browser_atlas.py
 ```
 
-The second command inventories the original workbook layouts before daily mapping. Monthly summaries must never be substituted for daily replay observations. The original demonstration remains a synthetic publication-vintage experiment. The separate NHS atlas uses the uploaded monthly and consolidated winter sources, with explicit retrospective evaluation. See the `nhs-source-audit` workflow artifact for the audit output.
+`python -m capacity.acquire` records discovered source links without inferring publication dates. `python -m capacity.monthly` and `python -m capacity.inspect_workbooks` reproduce source audits independently of the browser.
 
-### Forecast comparison across providers
-
-`results/cohort-evaluation.json` reports pooled provider-day and equal-provider MAE on common scored dates, RMSE, calibration coverage, Brier score and alert outcomes. `results/provider-evaluation.csv` contains the per-provider comparisons. These scores are retrospective research results, not evidence that one hospital performs better clinically than another. BuildML should only be evaluated against these baselines after a defensible temporal feature contract is established; a generic random train/test split would invalidate the experiment.
-
-The original `Adult G&A beds` worksheet explicitly labels `Adult G&A Beds Open` and `Adult G&A beds occ'd` on row 15; the intervening COVID void column is not included in either count. Its cover states `Published: 02 April 2026`. The date is for this consolidated workbook, not the initial availability of the 126 individual daily observations.
-
-The national daily series uses the published All Acute Trusts row, separate from the provider cohort. [Independent source verification](docs/winter-verification.md) records the exact worksheet layout, quality counts and separately calculated forecast metrics. The atlas build now checks these against the generated output before publishing its research artefacts.
-
-### Adaptive forecast experiment
-
-The atlas exports `results/forecast-diagnostics.json` with paired errors, signed bias, high-occupancy errors and equal-provider averages. The report separates January, February and March and retains individual provider results. A fourth candidate selects one of the three existing baselines using its previous 28 calendar days of matched absolute errors. It requires 14 prior common observations, otherwise it uses the previous day. It does not use the target day's result to choose a method. Ties follow the fixed order previous day, same weekday, seven-day mean.
-
-This is an exploratory point-forecast candidate on consolidated winter data. It has no calibrated interval or alert probability. The existing three baseline probability evaluations remain separate. The comparison uses identical scored dates for all four methods. The window and fallback are fixed in the implementation, not optimized on the evaluation period. No claim of improved accuracy is made until the generated report has been inspected. Future model comparisons must use chronological splits and lagged inputs, excluding the national aggregate from provider training and evaluation. The absence of original publication vintages still prevents a real-time performance claim.
-
-### Pooled regression and operational context
-
-The adaptive method scored 1.8326 percentage points of MAE against 1.8205 for persistence on 10,033 common observations. It reduced bias but did not improve MAE. Two new ridge candidates test a different hypothesis: whether learning across providers improves predictions, and whether lagged discharge and ambulance counts add information beyond occupancy history.
-
-The atlas compares both ridge candidates against the same three baselines. Its operational-context panel can isolate months and dates where both supplementary features are available. The generated `results/pooled-model.json` contains predictions and fit cutoffs. `results/context-verification.json` compares every matched supplementary count with its original worksheet coordinate, including missing observations. Both reports are generated only after their validation steps succeed. See the [temporal model contract](docs/temporal-model-contract.md) for feature definitions, training boundaries and the BuildML integration gate. The new candidates are exploratory and require validation before performance claims are made.
-
-### Research findings
-
-The paired analysis finds lower beds-only ridge MAE for 110 of 131 providers. The overall gain is 0.1874 percentage points, and remains positive when any individual provider is excluded from scoring. Separate provider-cluster and calendar-block sensitivity intervals favour ridge on this winter. The operational model has no clear overall MAE advantage over the simpler ridge model.
-
-The Research findings view also compares empirical uncertainty across all five methods on 8,199 matched calibrated observations. Beds-only ridge reduces the Brier score from 0.10057 to 0.08532 relative to persistence. It misses 446 high-occupancy events versus 517 and gives 525 false alerts versus 594 under the fixed experimental alert rule. The nominal 80% empirical interval covers 74.07% of outcomes. A conservative finite-sample rank alternative increases coverage to 86.01%, but widens the interval and increases its interval score. Both are retained because the alternative was explored after observing undercoverage on this winter.
-
-See [forecast robustness and uncertainty](docs/forecast-robustness.md) for the paired resampling design, residual timing rules, independent numerical checks and limitations. The generated `forecast-robustness.json` and `forecast-uncertainty.json` preserve the numerical results. The separate Research findings view includes interval comparisons, a reliability plot, daily paired gains, provider-level filtering and CSV export. These findings do not establish performance on an independent winter or under historical publication-time constraints.
+This is an independent research prototype using aggregate NHS England statistics. It is not an NHS product, live capacity feed or clinical decision tool.
