@@ -23,7 +23,7 @@ The first experiment compares the previous day, same weekday and seven-day mean 
 
 ![Baseline evaluation on generated observations](docs/screenshots/desktop-evaluation.png)
 
-The daily simulation assumes retrospectively available observations were accessible on the day recorded. The publication-date mode instead excludes future and undated releases. Its residuals are reconstructed from the history available at the chosen cutoff, not from saved historical forecasts. A complete publication-date walk-forward evaluation requires actual versioned releases and is not yet implemented.
+The daily simulation assumes retrospectively available observations were accessible on the day recorded. The publication-date mode instead excludes future and undated releases. Its residuals are reconstructed from the history available at the chosen cutoff, not from saved historical forecasts. A separate publication-aware experiment now freezes each prediction at its historical origin and calibrates it against outcomes available at the time. The generated `demo/published-evaluation.json` records predictions, data age, scoring vintage, source references and model-specific and common-date metrics. The existing browser evaluation still shows the retrospective experiment.
 
 ## Source data
 
@@ -42,3 +42,15 @@ PYTHONPATH=. python tests/browser.py
 ```
 
 The catalogue discovery step records available file links. It does not assign publication dates from filenames. The first version has not yet inspected or normalized a genuine NHS workbook. BuildML model integration and real-data evaluation are subsequent development tasks.
+
+## Evaluate versioned releases
+
+After importing releases into a SQLite database, run:
+
+```bash
+python -m capacity.backtest --db data/releases.sqlite --trust TRUST_CODE --start 2025-11-01 --end 2026-01-31 --scoring-as-of 2026-02-28 --output results/published.json
+```
+
+The date range describes forecast targets. Each prediction is made at the end of the preceding day. The scoring date fixes the version of the observed outcome used for evaluation. It must be at least as late as the last target date. The latest-available and available seven-day mean baselines use the most recent published observation, rather than assuming yesterday's report is already available. The weekday baseline retains its exact seven-day lag. The seven-day mean requires seven consecutive observed dates.
+
+The default calibration window is 90 days with at least 30 previously published outcomes. Model-specific and common-date metrics are reported separately, so a method cannot appear more accurate simply by declining difficult forecasts. Point and calibrated sample counts are also separated. These are research estimates, not operational or clinical recommendations.
