@@ -10,27 +10,46 @@ const dayLabel=x=>new Date(x+"T00:00:00Z").toLocaleDateString("en-GB",{day:"nume
 function options(id,items,selected){$(id).replaceChildren(...items.map(x=>new Option(x[1],x[0])));if(items.some(x=>x[0]===selected))$(id).value=selected;}
 function write(id,v){$(id).textContent=v;}
 function ledger(id,items){$(id).replaceChildren(...items.map(([label,v])=>{const r=el("div");r.append(el("span",label),el("strong",v));return r;}));}
+const liveCharts=new Map();
 function chart(id,series,labels,kind="percent"){
-    const root=$(id);root.replaceChildren();
+    const root=$(id),wasOpen=root.querySelector("details")?.open??false;
+    root.replaceChildren();
+    liveCharts.set(id,{root,series,labels,kind});
     const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
-    svg.setAttribute("viewBox","0 0 760 270");svg.setAttribute("role","img");svg.setAttribute("aria-label",kind==="percent"||kind==="rate"?"Historical values and estimates, with gaps where unavailable":"Historical count series, with missing values shown as gaps");root.append(svg);
+    const width=Math.max(290,Math.min(1000,root.clientWidth||760)),left=kind==="count"?74:52,right=width-14,top=25,bottom=202;
+    const isRate=kind==="percent"||kind==="rate";
+    svg.setAttribute("viewBox","0 0 "+width+" 250");svg.setAttribute("role","img");
+    const seriesNames=series.map((s,i)=>s.label??("Series "+(i+1)));
+    svg.setAttribute("aria-label",seriesNames.join(" and ")+" across "+labels.length+" reporting positions. Exact plotted values are available below.");root.append(svg);
     const add=(tag,a,t)=>{let n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(t!==undefined)n.textContent=t;svg.append(n);return n;};
     const values=series.flatMap(s=>s.values.flatMap(v=>[v.value,v.lower,v.upper]).filter(v=>v!=null));
     const low=kind==="percent"?Math.max(0,Math.floor(Math.min(90,...values)/5)*5-2):0;
-    const high=kind==="percent"||kind==="rate"?100:Math.max(1,...values)*1.08;
-    const x=i=>60+i/Math.max(1,labels.length-1)*670,y=v=>218-(v-low)/(high-low)*185;
-    for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:60,x2:730,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:50,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(kind==="percent"||kind==="rate"?"%":""));}
-    if(kind==="percent"&&low<=95&&!id.startsWith("context-"))add("line",{x1:60,x2:730,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
-    const steps=Math.min(5,labels.length-1);for(let i=0;i<=steps;i++){const idx=steps?Math.round((labels.length-1)*i/steps):0;add("text",{x:x(idx),y:245,"text-anchor":i===0?"start":i===steps?"end":"middle",fill:"#656571","font-size":12},labels[idx]);}
+    const high=isRate?100:Math.max(1,...values)*1.08;
+    const x=i=>left+i/Math.max(1,labels.length-1)*(right-left),y=v=>bottom-(v-low)/(high-low)*(bottom-top);
+    const valueText=v=>v==null?"Unavailable":isRate?pct(v):fmt(v,Number.isInteger(v)?0:1);
+    for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:left,x2:right,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:left-8,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(isRate?"%":""));}
+    if(kind==="percent"&&low<=95&&!id.startsWith("context-"))add("line",{x1:left,x2:right,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
+    const steps=Math.min(width<450?3:5,labels.length-1);
+    for(let i=0;i<=steps;i++){const idx=steps?Math.round((labels.length-1)*i/steps):0;add("text",{x:x(idx),y:231,"text-anchor":i===0?"start":i===steps?"end":"middle",fill:"#656571","font-size":12},labels[idx]);}
     for(const s of series){let prev=null;s.values.forEach((v,i)=>{
         if(v.value==null){prev=null;return;}
         if(v.lower!=null&&v.upper!=null)add("line",{x1:x(i),x2:x(i),y1:y(v.lower),y2:y(v.upper),stroke:"#827396","stroke-width":3,opacity:.45});
         if(prev!==null)add("line",{x1:x(i-1),x2:x(i),y1:y(prev),y2:y(v.value),stroke:s.color,"stroke-width":2});
-        if(s.values.length<=30||prev===null)add("circle",{cx:x(i),cy:y(v.value),r:2.8,fill:s.color});
+        const marker=add("circle",{cx:x(i),cy:y(v.value),r:s.values.length<=30||prev===null?3:1.5,fill:s.color});
+        const title=document.createElementNS(ns,"title");title.textContent=labels[i]+" · "+(s.label??"Value")+": "+valueText(v.value)+(v.lower!=null?" ("+valueText(v.lower)+" to "+valueText(v.upper)+")":"");marker.append(title);
         prev=v.value;
     });}
-    if(!values.length)add("text",{x:390,y:120,"text-anchor":"middle",fill:"#656571","font-size":15},"No valid observations");
+    if(!values.length)add("text",{x:width/2,y:110,"text-anchor":"middle",fill:"#656571","font-size":14},"No valid observations");
+    const details=el("details");details.className="chart-data";details.open=wasOpen;
+    const wrap=el("div");wrap.className="table-wrap";wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Plotted values for "+seriesNames.join(" and "));
+    const table=el("table"),head=el("thead"),header=el("tr"),body=el("tbody");
+    const headings=["Reporting date",...seriesNames];
+    header.append(...headings.map(v=>{const h=el("th",v);h.scope="col";return h;}));head.append(header);
+    body.append(...labels.map((label,i)=>{const tr=el("tr");const cells=series.map(s=>{const v=s.values[i]??{};return valueText(v.value)+(v.lower!=null&&v.upper!=null?" ("+valueText(v.lower)+" to "+valueText(v.upper)+")":"");});tr.append(...[label,...cells].map(v=>el("td",v)));return tr;}));
+    table.append(head,body);wrap.append(table);details.append(el("summary","View plotted data"),wrap);root.append(details);
 }
+let resizeFrame=0;
+window.addEventListener("resize",()=>{cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{for(const [id,c] of liveCharts){if(!c.root.isConnected){liveCharts.delete(id);continue;}if(c.root.getClientRects().length)chart(id,c.series,c.labels,c.kind);}});});
 const blank=v=>({value:v??null});
 const monthIndex=new Map(m.records.map(r=>[r.level+"|"+r.code+"|"+r.period,r]));
 const monthlyRow=(level,code,period)=>monthIndex.get(level+"|"+code+"|"+period);
@@ -54,8 +73,8 @@ function monthly(){
     write("m-occ",pct(r?.occupancy_pct));write("m-open",fmt(r?.open));write("m-free",fmt(r?.free_beds));write("m-quality",r?.quality??"Not reported");
     write("m-yoy",r?.occupancy_pct!=null&&prev?.occupancy_pct!=null?pp(r.occupancy_pct-prev.occupancy_pct):"—");
     write("m-series-label",$("org").selectedOptions[0]?.text??"");
-    const series=[{color:"#405f94",values:m.periods.map(p=>blank(monthlyRow(level,code,p)?.occupancy_pct))}];
-    if(level!=="National")series.push({color:"#9b442e",values:m.periods.map(p=>blank(monthlyRow("National","ENG",p)?.occupancy_pct))});
+    const series=[{label:"Selected organisation",color:"#405f94",values:m.periods.map(p=>blank(monthlyRow(level,code,p)?.occupancy_pct))}];
+    if(level!=="National")series.push({label:"England",color:"#9b442e",values:m.periods.map(p=>blank(monthlyRow("National","ENG",p)?.occupancy_pct))});
     chart("m-plot",series,m.periods);
     ledger("m-composition",[["Core available",fmt(r?.core_open)],["Escalation available",fmt(r?.escalation_open)],["Component difference",fmt(r?.component_difference)],["Published occupancy rate",r?.published_rate==null?"—":pct(r.published_rate*100)],["Adult critical care available",fmt(r?.critical_open)],["Adult critical care occupied",fmt(r?.critical_occupied)],["All-age G&A stays 21+ days",fmt(r?.los21_all_ages)]]);
     write("m-source",r?JSON.stringify({file:r.source,rows:r.source_rows,period:r.period,type:r.type},null,2):"No record");
@@ -80,7 +99,7 @@ function context(t,days){
     const root=$("context");root.replaceChildren();
     for(const cfg of [{key:"discharge",title:"Patients remaining who no longer meet criteria to reside",value:r=>r?.discharge?.remaining,kind:"count"},{key:"ambulance",title:"Handovers over 60 minutes / known times",value:r=>r?.ambulance?.known>0&&r?.ambulance?.over60!=null&&r.ambulance.over60<=r.ambulance.known?100*r.ambulance.over60/r.ambulance.known:null,kind:"percent"}]){
         const block=el("section"),id="context-"+cfg.key,plot=el("div");plot.id=id;plot.className="plot";block.append(el("h3",cfg.title),el("p",cfg.kind==="percent"?pct(cfg.value(days.at(-1))):fmt(cfg.value(days.at(-1)))),plot);root.append(block);
-        chart(id,[{color:"#405f94",values:days.map(r=>blank(cfg.value(r)))}],days.map(r=>dayLabel(r.date)),cfg.kind);
+        chart(id,[{label:cfg.title,color:"#405f94",values:days.map(r=>blank(cfg.value(r)))}],days.map(r=>dayLabel(r.date)),cfg.kind);
     }
 }
 function daily(){
@@ -90,7 +109,7 @@ function daily(){
     const known=days.filter(r=>r.occupancy!=null),high=known.filter(r=>r.occupancy>=95);
     write("d-occ",pct(r?.occupancy));write("d-quality",r?.quality??"not reported");write("d-open",fmt(r?.open));write("d-free",r?.quality==="valid"?fmt(r.open-r.occupied):"—");
     write("d-high",high.length+" / "+known.length);write("d-range",dayLabel(days[0].date)+" – "+dayLabel(cutoff));
-    chart("d-plot",[{color:"#405f94",values:[...days.map(r=>blank(r.occupancy)),blank(null)]},{color:"#9b442e",values:[...days.map(()=>blank(null)),{value:p?.point,lower:p?.lower,upper:p?.upper}]}],[...days.map(r=>dayLabel(r.date)),dayLabel(target)]);
+    chart("d-plot",[{label:"Observed",color:"#405f94",values:[...days.map(r=>blank(r.occupancy)),blank(null)]},{label:"Forecast and interval",color:"#9b442e",values:[...days.map(()=>blank(null)),{value:p?.point,lower:p?.lower,upper:p?.upper}]}],[...days.map(r=>dayLabel(r.date)),dayLabel(target)]);
     $("d-calendar").replaceChildren(...days.map(r=>{const n=el("span",Number(r.date.slice(-2)));n.className="day"+(r.occupancy==null?" unknown":r.occupancy>=95?" high":"");n.title=r.date+" · "+(r.occupancy==null?r.quality:pct(r.occupancy));n.setAttribute("aria-label",n.title);return n;}));
     write("d-calendar-note",known.length+" valid days; "+(28-known.length)+" unavailable or outside series. Rust denotes at least 95% occupancy.");
     write("d-target",target);write("d-forecast",pct(p?.point));write("d-interval",p?.lower==null?"Interval unavailable":pct(p.lower)+" to "+pct(p.upper));
@@ -144,12 +163,12 @@ function evaluation(){
     const maes=Object.values(e.metrics).map(x=>x.mae).filter(x=>x!=null);write("e-best",maes.length?fmt(Math.min(...maes),2):"—");
     $("e-table").replaceChildren(...Object.entries(e.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],v.issued,v.point_n,v.calibrated_n,fmt(v.mae,2),fmt(v.rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3)].map(x=>el("td",x)));return tr;}));
     const rows=e.predictions.filter(r=>r.date>=e.start&&r.date<=e.end),model=$("e-model").value;
-    chart("e-plot",[{color:"#405f94",values:rows.map(r=>blank(r.actual))},{color:"#9b442e",values:rows.map(r=>({value:r.models[model].point,lower:r.models[model].lower,upper:r.models[model].upper}))}],rows.map(r=>dayLabel(r.date)));
+    chart("e-plot",[{label:"Observed",color:"#405f94",values:rows.map(r=>blank(r.actual))},{label:"Forecast and interval",color:"#9b442e",values:rows.map(r=>({value:r.models[model].point,lower:r.models[model].lower,upper:r.models[model].upper}))}],rows.map(r=>dayLabel(r.date)));
 }
 const researchNames={...names,ridge_beds:"Beds-only ridge",ridge_context:"Operational ridge"};
 const providerNames=new Map((d?.trusts??[]).map(t=>[t.code,t.name]));
 function svgPlot(id,w,h,label){
-    const root=$(id);root.replaceChildren();
+    const root=$(id);root.replaceChildren();root.tabIndex=0;root.setAttribute("role","region");root.setAttribute("aria-label",label+" (scroll horizontally if needed)");
     const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
     svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("role","img");svg.setAttribute("aria-label",label);root.append(svg);
     return (tag,attrs,value)=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(value!=null)node.textContent=value;svg.append(node);return node;};
@@ -246,7 +265,7 @@ function failureDetails(){
         add("circle",{cx:x(r.actual),cy:y,r:5,fill:"#252e40"});add("rect",{x:x(r.persistence)-3,y:y-3,width:6,height:6,fill:"#405f94",stroke:"white","stroke-width":1});add("circle",{cx:x(r.pooled),cy:y,r:4,fill:"#9b442e"});
     });
     const y=rows.length*43+4;for(const v of [0,25,50,75,100])plotText(add,x(v),y,String(v)+"%","middle");
-    plotText(add,4,y+22,"● Actual","#start".slice(1),"#252e40",11);plotText(add,123,y+22,"■ Previous day","start","#405f94",11);plotText(add,293,y+22,"● Pooled ridge","start","#9b442e",11);
+    plotText(add,4,y+22,"● Actual","start","#252e40",11);plotText(add,123,y+22,"■ Previous day","start","#405f94",11);plotText(add,293,y+22,"● Pooled ridge","start","#9b442e",11);
     if(!rows.length)plotText(add,4,16,"No additional pooled error dates.");
     write("failure-source","Source: "+a.source_file.split(/[\\/]/).pop()+" · "+a.source_sheet+" · cells reference the published counts.");
 }
@@ -271,7 +290,7 @@ function covidView(){
     const c=d.additional_sources.covid,s=c.series[$("covid-provider").value];if(!s)return;
     const vals=s.values,valid=vals.filter(v=>v!=null),peak=valid.length?Math.max(...valid):null,idx=peak==null?-1:vals.indexOf(peak);
     statEntries("covid-stats",[["First reported day",fmt(vals[0]),c.dates[0]],["Last reported day",fmt(vals.at(-1)),c.dates.at(-1)],["Peak daily count",fmt(peak),idx>=0?c.dates[idx]:"Unavailable"],["Valid reporting days",fmt(valid.length)+" / "+fmt(c.dates.length),"No imputation"]]);
-    chart("covid-trend",[{color:"#405f94",values:vals.map(blank)}],c.dates.map(dayLabel),"count");
+    chart("covid-trend",[{label:"Occupied beds",color:"#405f94",values:vals.map(blank)}],c.dates.map(dayLabel),"count");
     write("covid-note",s.name+" · "+c.metric+" · original worksheet row "+s.row+". Counts are not divided by the general and acute bed denominator because the populations need not match.");
 }
 function weekTotals(metrics,index){
@@ -284,9 +303,9 @@ function iucView(){
     const a=d.additional_sources.iuc,s=a.areas[$("iuc-area").value];if(!s)return;
     const start=Number($("iuc-week").value),tot=weekTotals(s.metrics,start),metric=$("iuc-metric").value;
     statEntries("iuc-stats",[["Calls received",fmt(tot.received),"Selected week"],["Calls answered",fmt(tot.answered),"Selected week"],["Answered within 60s",pct(tot.within_rate),fmt(tot.within60)+" calls"],["Abandonment rate",pct(tot.abandon_rate),fmt(tot.abandoned)+" abandoned"]]);
-    chart("iuc-trend",[{color:"#405f94",values:s.metrics[metric].slice(start,start+7).map(blank)}],a.dates.slice(start,start+7).map(dayLabel),"count");
+    chart("iuc-trend",[{label:iucLabels[metric],color:"#405f94",values:s.metrics[metric].slice(start,start+7).map(blank)}],a.dates.slice(start,start+7).map(dayLabel),"count");
     const weekly=Array.from({length:a.dates.length/7},(_,i)=>weekTotals(s.metrics,i*7));
-    chart("iuc-rates",[{color:"#405f94",values:weekly.map(v=>blank(v.within_rate))},{color:"#9b442e",values:weekly.map(v=>blank(v.abandon_rate))}],weekly.map((_,i)=>dayLabel(a.dates[i*7+6])),"rate");
+    chart("iuc-rates",[{label:"Answered within 60 seconds",color:"#405f94",values:weekly.map(v=>blank(v.within_rate))},{label:"Abandonment",color:"#9b442e",values:weekly.map(v=>blank(v.abandon_rate))}],weekly.map((_,i)=>dayLabel(a.dates[i*7+6])),"rate");
     $("iuc-table").replaceChildren(...a.dates.slice(start,start+7).map((day,i)=>{const tr=el("tr");tr.append(...[day,...Object.keys(iucLabels).map(k=>fmt(s.metrics[k][start+i]))].map(v=>el("td",v)));return tr;}));
     write("iuc-note",s.name+" · "+iucLabels[metric]+" · "+a.dates[start]+" to "+a.dates[start+6]+" · published source rows "+Object.entries(s.rows).map(([k,v])=>k+": "+v).join("; ")+".");
 }
