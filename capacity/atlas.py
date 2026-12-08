@@ -8,6 +8,7 @@ from .winter import load as load_winter
 from .verify_source import verify
 from .diagnostics import report as diagnostics_report
 from .verify_context import verify_context
+from .pooled_model import run as run_pooled
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -18,6 +19,10 @@ def build(data_root,output,monthly_only=False):
         verify(monthly,daily)
         daily["context_verification"] = verify_context(daily)
         daily["diagnostics"] = diagnostics_report(daily["trusts"])
+        pooled = run_pooled(daily["trusts"])
+        if pooled["overall"]["common_n"] != daily["cohort"]["common_n"]:
+            raise ValueError("Pooled model changed the matched comparison sample")
+        daily["pooled_model"] = {k:v for k,v in pooled.items() if k != "predictions"}
         if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
             raise ValueError("Diagnostics changed the matched comparison sample")
     payload={"monthly":monthly,"daily":daily}
@@ -31,6 +36,9 @@ def build(data_root,output,monthly_only=False):
         (out.parent/"forecast-diagnostics.json").write_text(json.dumps(daily["diagnostics"],indent=2,allow_nan=False),encoding="utf-8")
         (out.parent/"context-verification.json").write_text(json.dumps(daily["context_verification"],indent=2),encoding="utf-8")
         print("Context verification:",json.dumps(daily["context_verification"]))
+        (out.parent/"pooled-model.json").write_text(json.dumps(pooled,indent=2,allow_nan=False),encoding="utf-8")
+        print("Pooled model:",json.dumps(pooled["overall"]))
+        print("Pooled complete context:",json.dumps(pooled["complete_context"]))
         print("Diagnostics:",json.dumps(daily["diagnostics"]["overall"]))
         (out.parent/"winter-audit.json").write_text(json.dumps({"summary":daily["summary"],"audit":daily["audit"]},indent=2),encoding="utf-8")
         (out.parent/"cohort-evaluation.json").write_text(json.dumps(daily["cohort"],indent=2,allow_nan=False),encoding="utf-8")
