@@ -9,6 +9,8 @@ from .verify_source import verify
 from .diagnostics import report as diagnostics_report
 from .verify_context import verify_context
 from .pooled_model import run as run_pooled
+from .robustness import report as robust_report
+from .uncertainty import report as uncertainty_report
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -23,6 +25,11 @@ def build(data_root,output,monthly_only=False):
         if pooled["overall"]["common_n"] != daily["cohort"]["common_n"]:
             raise ValueError("Pooled model changed the matched comparison sample")
         daily["pooled_model"] = {k:v for k,v in pooled.items() if k != "predictions"}
+        daily["robustness"] = robust_report(pooled["predictions"])
+        uncertainty = uncertainty_report(pooled["predictions"])
+        daily["uncertainty"] = {k:v for k,v in uncertainty.items() if k != "predictions"}
+        if daily["robustness"]["overall"]["ridge_beds__persistence"]["n"] != pooled["overall"]["common_n"]:
+            raise ValueError("Paired robustness sample differs from point experiment")
         if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
             raise ValueError("Diagnostics changed the matched comparison sample")
     payload={"monthly":monthly,"daily":daily}
@@ -37,6 +44,11 @@ def build(data_root,output,monthly_only=False):
         (out.parent/"context-verification.json").write_text(json.dumps(daily["context_verification"],indent=2),encoding="utf-8")
         print("Context verification:",json.dumps(daily["context_verification"]))
         (out.parent/"pooled-model.json").write_text(json.dumps(pooled,indent=2,allow_nan=False),encoding="utf-8")
+        (out.parent/"forecast-robustness.json").write_text(json.dumps(daily["robustness"],indent=2,allow_nan=False),encoding="utf-8")
+        (out.parent/"forecast-uncertainty.json").write_text(json.dumps(uncertainty,indent=2,allow_nan=False),encoding="utf-8")
+        for key,result in daily["robustness"]["overall"].items():
+            print("Robustness",key,json.dumps({k:v for k,v in result.items() if k not in ("by_provider","by_date")}))
+        print("Uncertainty:",json.dumps(daily["uncertainty"]["overall"]))
         print("Pooled model:",json.dumps(pooled["overall"]))
         print("Pooled complete context:",json.dumps(pooled["complete_context"]))
         print("Diagnostics:",json.dumps(daily["diagnostics"]["overall"]))
