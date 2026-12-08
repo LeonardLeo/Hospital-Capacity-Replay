@@ -2,7 +2,7 @@ import unittest
 from copy import deepcopy
 from datetime import date,timedelta
 from capacity.robustness import report as robust, matched
-from capacity.uncertainty import calibrate, score
+from capacity.uncertainty import calibrate, score, rank_interval
 from capacity.pooled_model import METHODS
 
 
@@ -95,6 +95,17 @@ class CalibrationTests(unittest.TestCase):
         rows=fixture()
         with self.assertRaises(ValueError):
             calibrate(rows+[rows[0]])
+
+    def test_rank_correction_and_support_bounds(self):
+        self.assertEqual(rank_interval(50,[0]),(0.0,100.0))
+        self.assertEqual(rank_interval(50,list(range(14))),(50.0,63.0))
+        result=calibrate(fixture())
+        for row in result:
+            for p in row["models"].values():
+                self.assertLessEqual(p["rank_lower"],p["lower"])
+                self.assertGreaterEqual(p["rank_upper"],p["upper"])
+        for m in score(result)["metrics"].values():
+            self.assertGreaterEqual(m["rank_coverage"],m["coverage"])
 
     def test_calendar_gaps_not_row_count(self):
         rows=fixture(35,1)
