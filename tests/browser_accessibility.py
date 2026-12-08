@@ -30,7 +30,7 @@ def main():
                 assert page.locator("#"+view+" h1").count()==1
                 # All visible interactive controls must have a computed name.
                 for control in page.locator("#"+view+" button:visible, #"+view+" input:visible, #"+view+" select:visible").all():
-                    assert control.evaluate("""e=>!!(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')||e.innerText.trim()||(e.labels&&[...e.labels].some(l=>l.textContent.trim())))"""),(width,view,control.get_attribute("id"))
+                    assert control.evaluate("""e=>!!(e.getAttribute('aria-label')||e.getAttribute('aria-labelledby')||(e.tagName==='BUTTON'&&e.innerText.trim())||(e.labels&&[...e.labels].some(l=>l.textContent.trim())))"""),(width,view,control.get_attribute("id"))
             print("Layout and keyboard navigation passed at",width)
         page.locator("#nav-monthly").click()
         chart=page.locator("#m-plot")
