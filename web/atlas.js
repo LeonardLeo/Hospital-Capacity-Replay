@@ -222,12 +222,53 @@ function uncertaintyCharts(){
     write("unc-note",r.common_n?("Scored "+r.first_scored+" to "+r.last_scored+" · "+fmt(r.events)+" observed threshold events · alert probability 50%. Point forecasts without sufficient prior residuals are excluded for every method."):"No calibrated observations for this period. Warm-up dates are not assigned a probability.");
 }
 function research(){robustCharts();uncertaintyCharts();}
+function transferBars(id,entries){
+    const items=entries.map(([label,r])=>({label,n:r.n,gain:r.mae.persistence-r.mae.heldout}));
+    const extent=Math.max(.001,...items.map(r=>Math.abs(r.gain)))*1.15;
+    const add=svgPlot(id,520,items.length*48+52,"Held-out model gain in mean absolute error");
+    const x=v=>280+v/extent*152;
+    add("line",{x1:x(0),x2:x(0),y1:10,y2:items.length*48+7,stroke:"#8c8990","stroke-dasharray":"4 3"});
+    items.forEach((r,i)=>{const y=17+i*48;plotText(add,4,y+9,r.label);plotText(add,4,y+25,"n="+fmt(r.n),"start","#656571",10);
+        add("rect",{x:Math.min(x(0),x(r.gain)),y,width:Math.abs(x(r.gain)-x(0)),height:15,fill:r.gain>=0?"#405f94":"#9b442e"});
+        plotText(add,510,y+11,signed(r.gain)+" pp","end");});
+    plotText(add,x(-extent),items.length*48+25,fmt(-extent,2),"start");plotText(add,x(0),items.length*48+25,"0","middle");plotText(add,x(extent),items.length*48+25,fmt(extent,2),"end");
+}
+function failureDetails(){
+    const a=d?.failure_analysis,p=a?.providers.find(r=>r.provider===$("failure-provider").value);
+    if(!p)return;
+    ledger("failure-ledger",[["Matched dates",fmt(p.n)],["Original ridge gain",signed(p.pooled_gain)+" pp"],["Held-out ridge gain",signed(p.heldout_gain)+" pp"],["Pre-holdout occupancy",pct(p.pre_occupancy)],["Pre-holdout mean daily change",fmt(p.pre_volatility,2)+" pp"],["Holdout unchanged days",fmt(p.holdout_flat_days)],["Holdout changes ≥20 pp",fmt(p.holdout_large_changes)]]);
+    const rows=p.largest_extra_errors;
+    $("failure-table").replaceChildren(...rows.map(r=>{const tr=el("tr");tr.append(...[r.date,pct(r.actual),fmt(r.open),fmt(r.occupied),fmt(r.extra_error_pp,2),r.open_cell+" / "+r.occupied_cell].map(v=>el("td",v)));return tr;}));
+    const add=svgPlot("failure-chart",520,rows.length*43+64,"Observed occupancy and point forecasts on largest additional error dates");
+    const x=v=>112+v*3.86;
+    rows.forEach((r,i)=>{const y=20+i*43;plotText(add,4,y+4,r.date);add("line",{x1:x(0),x2:x(100),y1:y,y2:y,stroke:"#d9d5cc"});
+        add("line",{x1:x(r.actual),x2:x(r.pooled),y1:y,y2:y,stroke:"#9b442e","stroke-width":2});
+        add("circle",{cx:x(r.actual),cy:y,r:5,fill:"#252e40"});add("rect",{x:x(r.persistence)-3,y:y-3,width:6,height:6,fill:"#405f94",stroke:"white","stroke-width":1});add("circle",{cx:x(r.pooled),cy:y,r:4,fill:"#9b442e"});
+    });
+    const y=rows.length*43+4;for(const v of [0,25,50,75,100])plotText(add,x(v),y,String(v)+"%","middle");
+    plotText(add,4,y+22,"● Actual","#start".slice(1),"#252e40",11);plotText(add,123,y+22,"■ Previous day","start","#405f94",11);plotText(add,293,y+22,"● Pooled ridge","start","#9b442e",11);
+    if(!rows.length)plotText(add,4,16,"No additional pooled error dates.");
+    write("failure-source","Source: "+a.source_file.split(/[\\/]/).pop()+" · "+a.source_sheet+" · cells reference the published counts.");
+}
+function transferView(){
+    const t=d?.transfer;if(!t)return;
+    const r=t.overall,gain=100*(1-r.mae.heldout/r.mae.persistence);
+    write("transfer-gain",fmt(gain,2)+"%");
+    write("transfer-caption",fmt(r.n)+" matched dates · "+fmt(r.providers)+" evaluated providers · same winter");
+    ledger("transfer-ledger",[["Previous day MAE",fmt(r.mae.persistence,4)+" pp"],["Original pooled MAE",fmt(r.mae.pooled,4)+" pp"],["Held-out MAE",fmt(r.mae.heldout,4)+" pp"],["Providers improved / worsened",fmt(t.improved)+" / "+fmt(t.worse)],["Held-out RMSE",fmt(r.rmse.heldout,4)+" pp"]]);
+    transferBars("transfer-folds",Object.entries(t.folds).map(([k,v])=>["Group "+(Number(k)+1),v]));
+    transferBars("transfer-months",Object.entries(t.months).map(([k,v])=>[k,v]));
+    $("transfer-profiles").replaceChildren(...Object.entries(t.profiles).map(([k,v])=>{const tr=el("tr"),m=v.medians;tr.append(...[k==="pooled_improved"?"Pooled improved":"Pooled worsened",fmt(v.providers),fmt(m.pre_open,1),pct(m.pre_occupancy),fmt(m.pre_volatility,3)+" pp",fmt(m.persistence,3)+" pp"].map(x=>el("td",x)));return tr;}));
+    const selected=$("failure-provider").value||"RBV";
+    options("failure-provider",d.failure_analysis.providers.map(p=>[p.provider,p.name+" ("+p.provider+")"]),selected);
+    failureDetails();
+}
 function source(){
     ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Consolidated publication",d?.audit?.beds?.consolidated_published_on??"—"],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
     $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
     $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
 }
-for(const view of ["monthly","daily","eval","research","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="source")source();};}
+for(const view of ["monthly","daily","eval","research","transfer","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","transfer","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="transfer")transferView();if(view==="source")source();};}
 if(d){
     const trusts=[[d.national.code,d.national.name],...d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]))];
     options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
@@ -239,10 +280,11 @@ if(d){
     $("eval-trust").onchange=evaluation;$("e-model").onchange=evaluation;
     $("diag-scope").onchange=diagnostics;$("diag-period").onchange=diagnostics;
     $("ridge-sample").onchange=pooledComparison;
+    $("failure-provider").onchange=failureDetails;
     for(const id of ["robust-comparison","robust-population"])$(id).onchange=robustCharts;
     for(const id of ["robust-sort","robust-filter"])$(id).onchange=robustProviders;
     $("robust-search").oninput=robustProviders;
     for(const id of ["unc-period","unc-model","unc-interval"])$(id).onchange=uncertaintyCharts;
     $("robust-export").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';const safe=x=>typeof x==="string"&&/^[=+@-]/.test(x)?"\'"+x:x;const rows=providerResults();const lines=["provider,name,n,reference_mae,candidate_mae,gain_pp",...rows.map(p=>[p.provider,providerNames.get(p.provider),p.n,p.reference_mae,p.candidate_mae,p.gain_pp].map(v=>quote(safe(v))).join(","))];const url=URL.createObjectURL(new Blob([lines.join("\\r\\n").replaceAll("\\r\\n","\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="paired-provider-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;}
+}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;$("nav-transfer").disabled=true;}
 orgs();monthly();source();
