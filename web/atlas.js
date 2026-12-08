@@ -13,13 +13,13 @@ function ledger(id,items){$(id).replaceChildren(...items.map(([label,v])=>{const
 function chart(id,series,labels,kind="percent"){
     const root=$(id);root.replaceChildren();
     const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
-    svg.setAttribute("viewBox","0 0 760 270");svg.setAttribute("role","img");svg.setAttribute("aria-label",kind==="percent"?"Historical values and estimates, with gaps where unavailable":"Historical count series, with missing values shown as gaps");root.append(svg);
+    svg.setAttribute("viewBox","0 0 760 270");svg.setAttribute("role","img");svg.setAttribute("aria-label",kind==="percent"||kind==="rate"?"Historical values and estimates, with gaps where unavailable":"Historical count series, with missing values shown as gaps");root.append(svg);
     const add=(tag,a,t)=>{let n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(t!==undefined)n.textContent=t;svg.append(n);return n;};
     const values=series.flatMap(s=>s.values.flatMap(v=>[v.value,v.lower,v.upper]).filter(v=>v!=null));
     const low=kind==="percent"?Math.max(0,Math.floor(Math.min(90,...values)/5)*5-2):0;
-    const high=kind==="percent"?100:Math.max(1,...values)*1.08;
+    const high=kind==="percent"||kind==="rate"?100:Math.max(1,...values)*1.08;
     const x=i=>60+i/Math.max(1,labels.length-1)*670,y=v=>218-(v-low)/(high-low)*185;
-    for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:60,x2:730,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:50,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(kind==="percent"?"%":""));}
+    for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:60,x2:730,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:50,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(kind==="percent"||kind==="rate"?"%":""));}
     if(kind==="percent"&&low<=95&&!id.startsWith("context-"))add("line",{x1:60,x2:730,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
     const steps=Math.min(5,labels.length-1);for(let i=0;i<=steps;i++){const idx=steps?Math.round((labels.length-1)*i/steps):0;add("text",{x:x(idx),y:245,"text-anchor":i===0?"start":i===steps?"end":"middle",fill:"#656571","font-size":12},labels[idx]);}
     for(const s of series){let prev=null;s.values.forEach((v,i)=>{
@@ -263,12 +263,49 @@ function transferView(){
     options("failure-provider",d.failure_analysis.providers.map(p=>[p.provider,p.name+" ("+p.provider+")"]),selected);
     failureDetails();
 }
+const iucLabels={received:"Received",answered:"Answered",within60:"Answered within 60 seconds",abandoned:"Abandoned"};
+const completeSum=values=>values.length&&values.every(v=>Number.isFinite(v))?values.reduce((a,b)=>a+b,0):null;
+const ratio=(n,d)=>n!=null&&d!=null&&d>0?100*n/d:null;
+function statEntries(id,entries){$(id).replaceChildren(...entries.map(([k,v,note])=>{const b=el("div");b.className="stat";b.append(el("small",k),el("strong",v));if(note)b.append(el("small",note));return b;}));}
+function covidView(){
+    const c=d.additional_sources.covid,s=c.series[$("covid-provider").value];if(!s)return;
+    const vals=s.values,valid=vals.filter(v=>v!=null),peak=valid.length?Math.max(...valid):null,idx=peak==null?-1:vals.indexOf(peak);
+    statEntries("covid-stats",[["First reported day",fmt(vals[0]),c.dates[0]],["Last reported day",fmt(vals.at(-1)),c.dates.at(-1)],["Peak daily count",fmt(peak),idx>=0?c.dates[idx]:"Unavailable"],["Valid reporting days",fmt(valid.length)+" / "+fmt(c.dates.length),"No imputation"]]);
+    chart("covid-trend",[{color:"#405f94",values:vals.map(blank)}],c.dates.map(dayLabel),"count");
+    write("covid-note",s.name+" · "+c.metric+" · original worksheet row "+s.row+". Counts are not divided by the general and acute bed denominator because the populations need not match.");
+}
+function weekTotals(metrics,index){
+    const sum=k=>completeSum(metrics[k].slice(index,index+7));
+    const received=sum("received"),answered=sum("answered"),within60=sum("within60"),abandoned=sum("abandoned");
+    return {received,answered,within60,abandoned,within_rate:within60!=null&&answered!=null&&within60<=answered?ratio(within60,answered):null,
+            abandon_rate:answered!=null&&abandoned!=null?ratio(abandoned,answered+abandoned):null};
+}
+function iucView(){
+    const a=d.additional_sources.iuc,s=a.areas[$("iuc-area").value];if(!s)return;
+    const start=Number($("iuc-week").value),tot=weekTotals(s.metrics,start),metric=$("iuc-metric").value;
+    statEntries("iuc-stats",[["Calls received",fmt(tot.received),"Selected week"],["Calls answered",fmt(tot.answered),"Selected week"],["Answered within 60s",pct(tot.within_rate),fmt(tot.within60)+" calls"],["Abandonment rate",pct(tot.abandon_rate),fmt(tot.abandoned)+" abandoned"]]);
+    chart("iuc-trend",[{color:"#405f94",values:s.metrics[metric].slice(start,start+7).map(blank)}],a.dates.slice(start,start+7).map(dayLabel),"count");
+    const weekly=Array.from({length:a.dates.length/7},(_,i)=>weekTotals(s.metrics,i*7));
+    chart("iuc-rates",[{color:"#405f94",values:weekly.map(v=>blank(v.within_rate))},{color:"#9b442e",values:weekly.map(v=>blank(v.abandon_rate))}],weekly.map((_,i)=>dayLabel(a.dates[i*7+6])),"rate");
+    $("iuc-table").replaceChildren(...a.dates.slice(start,start+7).map((day,i)=>{const tr=el("tr");tr.append(...[day,...Object.keys(iucLabels).map(k=>fmt(s.metrics[k][start+i]))].map(v=>el("td",v)));return tr;}));
+    write("iuc-note",s.name+" · "+iucLabels[metric]+" · "+a.dates[start]+" to "+a.dates[start+6]+" · published source rows "+Object.entries(s.rows).map(([k,v])=>k+": "+v).join("; ")+".");
+}
+function contextView(){
+    const a=d?.additional_sources;if(!a)return;
+    const cv=$("covid-provider").value||"ENG",area=$("iuc-area").value||"ENG",week=$("iuc-week").value||"119";
+    const codes=series=>Object.values(series).sort((a,b)=>a.code==="ENG"?-1:b.code==="ENG"?1:a.name.localeCompare(b.name)).map(s=>[s.code,s.name+" ("+s.code+")"]);
+    options("covid-provider",codes(a.covid.series),cv);
+    options("iuc-area",codes(a.iuc.areas),area);
+    options("iuc-week",Array.from({length:18},(_,i)=>[String(i*7),"Week ending "+a.iuc.dates[i*7+6]]),week);
+    covidView();iucView();
+    write("staff-conflicts",Object.entries(a.covid.staffing).map(([name,r])=>name+": "+r.count+" conflicting date headings").join(" · "));
+}
 function source(){
     ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Consolidated publication",d?.audit?.beds?.consolidated_published_on??"—"],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
     $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
     $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
 }
-for(const view of ["monthly","daily","eval","research","transfer","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","transfer","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="transfer")transferView();if(view==="source")source();};}
+for(const view of ["monthly","daily","eval","research","transfer","winter-context","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","transfer","winter-context","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="transfer")transferView();if(view==="winter-context")contextView();if(view==="source")source();};}
 if(d){
     const trusts=[[d.national.code,d.national.name],...d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]))];
     options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
@@ -281,10 +318,12 @@ if(d){
     $("diag-scope").onchange=diagnostics;$("diag-period").onchange=diagnostics;
     $("ridge-sample").onchange=pooledComparison;
     $("failure-provider").onchange=failureDetails;
+    $("covid-provider").onchange=covidView;
+    for(const id of ["iuc-area","iuc-week","iuc-metric"])$(id).onchange=iucView;
     for(const id of ["robust-comparison","robust-population"])$(id).onchange=robustCharts;
     for(const id of ["robust-sort","robust-filter"])$(id).onchange=robustProviders;
     $("robust-search").oninput=robustProviders;
     for(const id of ["unc-period","unc-model","unc-interval"])$(id).onchange=uncertaintyCharts;
     $("robust-export").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';const safe=x=>typeof x==="string"&&/^[=+@-]/.test(x)?"\'"+x:x;const rows=providerResults();const lines=["provider,name,n,reference_mae,candidate_mae,gain_pp",...rows.map(p=>[p.provider,providerNames.get(p.provider),p.n,p.reference_mae,p.candidate_mae,p.gain_pp].map(v=>quote(safe(v))).join(","))];const url=URL.createObjectURL(new Blob([lines.join("\\r\\n").replaceAll("\\r\\n","\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="paired-provider-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;$("nav-transfer").disabled=true;}
+}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;$("nav-transfer").disabled=true;$("nav-winter-context").disabled=true;}
 orgs();monthly();source();
