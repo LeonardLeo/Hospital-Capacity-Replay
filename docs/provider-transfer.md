@@ -37,4 +37,4 @@ These are original source-recorded counts, not proof of a data error or the caus
 
 ## Acceptance boundaries
 
-The provider-disjoint model is a research comparison, not a replacement for the leading pooled model. A provider-specific fallback rule would require a new prospectively specified study and independent data. An external winter, original publication vintages, and actual BuildML compatibility remain unresolved. Supplementary COVID and NHS 111 sources remain inventoried rather than joined on an unreviewed geographic key.
+The provider-disjoint model is a research comparison, not a replacement for the leading pooled model. A provider-specific fallback rule would require a new prospectively specified study and independent data. An external winter and original publication vintages remain unresolved. BuildML 2.7.1 reproduced all held-out scored predictions in validation run 151. COVID patients and NHS 111 are now independently mapped for descriptive context only; no NHS 111 area is joined to an individual hospital.
