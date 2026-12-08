@@ -41,6 +41,11 @@ jobs:
       - run: pip install -r requirements-data.txt
       - run: python -m capacity.monthly
       - run: python -m capacity.inspect_workbooks
+      - run: python -m capacity.atlas --monthly-only --output results/monthly-atlas.html
+      - run: python -m capacity.atlas
+      - run: pip install -r requirements-dev.txt
+      - run: playwright install --with-deps chromium
+      - run: PYTHONPATH=. python tests/browser_atlas.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

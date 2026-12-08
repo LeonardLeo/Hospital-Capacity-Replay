@@ -1,0 +1,35 @@
+"""Build a self-contained browser research atlas from local NHS sources."""
+import argparse
+import json
+from pathlib import Path
+from .monthly import load as load_monthly
+from .winter import load as load_winter
+
+ROOT=Path(__file__).resolve().parents[1]
+
+def build(data_root,output,monthly_only=False):
+    monthly=load_monthly(data_root)
+    daily=None if monthly_only else load_winter(data_root/"nhs_data_2",monthly)
+    payload={"monthly":monthly,"daily":daily}
+    out=Path(output)
+    out.parent.mkdir(parents=True,exist_ok=True)
+    template=(ROOT/"web/atlas.html").read_text(encoding="utf-8")
+    js=(ROOT/"web/atlas.js").read_text(encoding="utf-8")
+    out.write_text(template.replace("__DATA__",json.dumps(payload,allow_nan=False,separators=(",",":")).replace("<","\\u003c")).replace("__SCRIPT__",js),encoding="utf-8")
+    print("Monthly:",json.dumps(monthly["summary"]))
+    if daily:
+        (out.parent/"winter-audit.json").write_text(json.dumps({"summary":daily["summary"],"audit":daily["audit"]},indent=2),encoding="utf-8")
+        print("Winter:",json.dumps(daily["summary"]))
+        for name,a in daily["audit"].items():
+            print(name,json.dumps({k:v for k,v in a.items() if k not in ("source_rows","date_columns")},ensure_ascii=False))
+    return payload
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--data",type=Path,default=ROOT/"data")
+    p.add_argument("--output",type=Path,default=ROOT/"results/atlas.html")
+    p.add_argument("--monthly-only",action="store_true")
+    a=p.parse_args()
+    build(a.data,a.output,a.monthly_only)
+
+if __name__=="__main__":main()

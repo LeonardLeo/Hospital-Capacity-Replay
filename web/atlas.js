@@ -1,0 +1,128 @@
+"use strict";
+const $=id=>document.getElementById(id), el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=String(value);return n;};
+const fmt=(v,n=0)=>v==null?"—":Number(v).toLocaleString("en-GB",{minimumFractionDigits:n,maximumFractionDigits:n});
+const pct=v=>v==null?"—":fmt(v,1)+"%";
+const pp=v=>v==null?"—":(v>0?"+":"")+fmt(v,2)+" pp";
+const names={persistence:"Previous day",weekday:"Same weekday",mean7:"Seven-day mean"};
+const m=DATA.monthly,d=DATA.daily;
+const dateMove=(x,n)=>new Date(Date.parse(x)+86400000*n).toISOString().slice(0,10);
+const dayLabel=x=>new Date(x+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+function options(id,items,selected){$(id).replaceChildren(...items.map(x=>new Option(x[1],x[0])));if(items.some(x=>x[0]===selected))$(id).value=selected;}
+function write(id,v){$(id).textContent=v;}
+function ledger(id,items){$(id).replaceChildren(...items.map(([label,v])=>{const r=el("div");r.append(el("span",label),el("strong",v));return r;}));}
+function chart(id,series,labels,kind="percent"){
+    const root=$(id);root.replaceChildren();
+    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 760 270");svg.setAttribute("role","img");svg.setAttribute("aria-label",kind==="percent"?"Historical values and estimates, with gaps where unavailable":"Historical count series, with missing values shown as gaps");root.append(svg);
+    const add=(tag,a,t)=>{let n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(t!==undefined)n.textContent=t;svg.append(n);return n;};
+    const values=series.flatMap(s=>s.values.flatMap(v=>[v.value,v.lower,v.upper]).filter(v=>v!=null));
+    const low=kind==="percent"?Math.max(0,Math.floor(Math.min(90,...values)/5)*5-2):0;
+    const high=kind==="percent"?100:Math.max(1,...values)*1.08;
+    const x=i=>60+i/Math.max(1,labels.length-1)*670,y=v=>218-(v-low)/(high-low)*185;
+    for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:60,x2:730,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:50,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(kind==="percent"?"%":""));}
+    if(kind==="percent"&&low<=95)add("line",{x1:60,x2:730,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
+    const steps=Math.min(5,labels.length-1);for(let i=0;i<=steps;i++){const idx=steps?Math.round((labels.length-1)*i/steps):0;add("text",{x:x(idx),y:245,"text-anchor":i===0?"start":i===steps?"end":"middle",fill:"#656571","font-size":12},labels[idx]);}
+    for(const s of series){let prev=null;s.values.forEach((v,i)=>{
+        if(v.value==null){prev=null;return;}
+        if(v.lower!=null&&v.upper!=null)add("line",{x1:x(i),x2:x(i),y1:y(v.lower),y2:y(v.upper),stroke:"#827396","stroke-width":3,opacity:.45});
+        if(prev!==null)add("line",{x1:x(i-1),x2:x(i),y1:y(prev),y2:y(v.value),stroke:s.color,"stroke-width":2});
+        if(s.values.length<=30||prev===null)add("circle",{cx:x(i),cy:y(v.value),r:2.8,fill:s.color});
+        prev=v.value;
+    });}
+    if(!values.length)add("text",{x:390,y:120,"text-anchor":"middle",fill:"#656571","font-size":15},"No valid observations");
+}
+const blank=v=>({value:v??null});
+const monthIndex=new Map(m.records.map(r=>[r.level+"|"+r.code+"|"+r.period,r]));
+const monthlyRow=(level,code,period)=>monthIndex.get(level+"|"+code+"|"+period);
+options("period",m.periods.map(p=>[p,p]),m.periods.at(-1));
+function orgs(){
+    const level=$("level").value;
+    const values=new Map(m.records.filter(r=>r.level===level).map(r=>[r.code,r.name]));
+    options("org",[...values].sort((a,b)=>a[1].localeCompare(b[1])),$("org").value);
+}
+function comparison(){
+    const query=$("search").value.toLowerCase(),level=$("level").value,period=$("period").value;
+    const records=m.records.filter(r=>r.level===level&&r.period===period&&(r.name+" "+r.code).toLowerCase().includes(query)).sort((a,b)=>(b.occupancy_pct??-1)-(a.occupancy_pct??-1)||a.code.localeCompare(b.code));
+    write("table-count",records.length+" organisations · sorted by calculated occupancy (unavailable last)");
+    const table=$("m-table");table.replaceChildren();
+    for(const r of records){const tr=el("tr"),td=el("td"),btn=el("button",r.name+" ("+r.code+")");btn.onclick=()=>{$("org").value=r.code;monthly();};td.append(btn);tr.append(td,...[pct(r.occupancy_pct),fmt(r.open),fmt(r.occupied),fmt(r.free_beds),r.quality].map(x=>el("td",x)));table.append(tr);}
+    return records;
+}
+function monthly(){
+    const level=$("level").value,code=$("org").value,period=$("period").value,r=monthlyRow(level,code,period);
+    const prev=monthlyRow(level,code,(Number(period.slice(0,4))-1)+period.slice(4));
+    write("m-occ",pct(r?.occupancy_pct));write("m-open",fmt(r?.open));write("m-free",fmt(r?.free_beds));write("m-quality",r?.quality??"Not reported");
+    write("m-yoy",r?.occupancy_pct!=null&&prev?.occupancy_pct!=null?pp(r.occupancy_pct-prev.occupancy_pct):"—");
+    write("m-series-label",$("org").selectedOptions[0]?.text??"");
+    const series=[{color:"#405f94",values:m.periods.map(p=>blank(monthlyRow(level,code,p)?.occupancy_pct))}];
+    if(level!=="National")series.push({color:"#9b442e",values:m.periods.map(p=>blank(monthlyRow("National","ENG",p)?.occupancy_pct))});
+    chart("m-plot",series,m.periods);
+    ledger("m-composition",[["Core available",fmt(r?.core_open)],["Escalation available",fmt(r?.escalation_open)],["Component difference",fmt(r?.component_difference)],["Published occupancy rate",r?.published_rate==null?"—":pct(r.published_rate*100)],["Adult critical care available",fmt(r?.critical_open)],["Adult critical care occupied",fmt(r?.critical_occupied)],["All-age G&A stays 21+ days",fmt(r?.los21_all_ages)]]);
+    write("m-source",r?JSON.stringify({file:r.source,rows:r.source_rows,period:r.period,type:r.type},null,2):"No record");
+    comparison();
+}
+$("level").onchange=()=>{orgs();monthly();};$("org").onchange=monthly;$("period").onchange=monthly;$("search").oninput=comparison;
+$("download").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';const safe=x=>typeof x==="string"&&/^[=+@-]/.test(x)?"'"+x:x;
+    const records=comparison();const fields=["period","level","code","name","open","occupied","occupancy_pct","free_beds","quality"];
+    const csv=[fields.join(","),...records.map(r=>fields.map(k=>quote(safe(r[k]))).join(","))].join("\r\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="capacity-"+$("period").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+function selectedTrust(id="trust"){return d?.trusts.find(t=>t.code===$(id).value);}
+function selectedDay(){return selectedTrust()?.records.find(r=>r.date===$("day").value);}
+function scenario(){
+    const r=selectedDay(),delta=$("bed-change").valueAsNumber,change=$("demand-change").valueAsNumber;
+    const o=(r?.open??0)+delta,c=(r?.occupied??0)+change;
+    if(r?.quality!=="valid"||!Number.isInteger(delta)||!Number.isInteger(change)||Math.abs(delta)>10000||Math.abs(change)>10000||o<=0||c<0){write("scenario","Unavailable or invalid");ledger("scenario-ledger",[]);return;}
+    write("scenario",pct(100*c/o)+" demand / capacity");
+    ledger("scenario-ledger",[["Remaining beds",fmt(Math.max(0,o-c))],["Unmet demand",fmt(Math.max(0,c-o))],["Extra beds to 95% or below",fmt(Math.max(0,Math.ceil(c/.95)-o))]]);
+}
+function context(t,days){
+    const root=$("context");root.replaceChildren();
+    for(const cfg of [{key:"discharge",title:"Patients remaining who no longer meet criteria to reside",value:r=>r?.discharge?.remaining,kind:"count"},{key:"ambulance",title:"Handovers over 60 minutes / known times",value:r=>r?.ambulance?.known>0&&r?.ambulance?.over60!=null&&r.ambulance.over60<=r.ambulance.known?100*r.ambulance.over60/r.ambulance.known:null,kind:"percent"}]){
+        const block=el("section"),id="context-"+cfg.key,plot=el("div");plot.id=id;plot.className="plot";block.append(el("h3",cfg.title),el("p",cfg.kind==="percent"?pct(cfg.value(days.at(-1))):fmt(cfg.value(days.at(-1)))),plot);root.append(block);
+        chart(id,[{color:"#405f94",values:days.map(r=>blank(cfg.value(r)))}],days.map(r=>dayLabel(r.date)),cfg.kind);
+    }
+}
+function daily(){
+    const t=selectedTrust();if(!t)return;
+    const cutoff=$("day").value,target=dateMove(cutoff,1),r=selectedDay(),p=t.evaluation.predictions.find(x=>x.date===target)?.models[$("model").value];
+    const days=Array.from({length:28},(_,i)=>{const date=dateMove(cutoff,i-27);return t.records.find(r=>r.date===date)??{date,occupancy:null,quality:"outside series"};});
+    const known=days.filter(r=>r.occupancy!=null),high=known.filter(r=>r.occupancy>=95);
+    write("d-occ",pct(r?.occupancy));write("d-quality",r?.quality??"not reported");write("d-open",fmt(r?.open));write("d-free",r?.quality==="valid"?fmt(r.open-r.occupied):"—");
+    write("d-high",high.length+" / "+known.length);write("d-range",dayLabel(days[0].date)+" – "+dayLabel(cutoff));
+    chart("d-plot",[{color:"#405f94",values:[...days.map(r=>blank(r.occupancy)),blank(null)]},{color:"#9b442e",values:[...days.map(()=>blank(null)),{value:p?.point,lower:p?.lower,upper:p?.upper}]}],[...days.map(r=>dayLabel(r.date)),dayLabel(target)]);
+    $("d-calendar").replaceChildren(...days.map(r=>{const n=el("span",Number(r.date.slice(-2)));n.className="day"+(r.occupancy==null?" unknown":r.occupancy>=95?" high":"");n.title=r.date+" · "+(r.occupancy==null?r.quality:pct(r.occupancy));n.setAttribute("aria-label",n.title);return n;}));
+    write("d-calendar-note",known.length+" valid days; "+(28-known.length)+" unavailable or outside series. Rust denotes at least 95% occupancy.");
+    write("d-target",target);write("d-forecast",pct(p?.point));write("d-interval",p?.lower==null?"Interval unavailable":pct(p.lower)+" to "+pct(p.upper));
+    write("d-cal",names[$("model").value]+" · "+(p?.calibration_n??0)+" earlier residuals · "+(p?.probability==null?"Threshold estimate unavailable":pct(100*p.probability)+" empirical probability of reaching 95%"));
+    $("actual").hidden=true;$("actual").textContent="";
+    const a=d.audit.beds;write("d-source",JSON.stringify({file:a.file,sha256:a.sha256,sheet:a.sheet,row:a.source_rows[t.code],columns:a.date_columns[cutoff]},null,2));
+    $("day-prev").disabled=cutoff===$("day").min;$("day-next").disabled=cutoff===$("day").max;
+    scenario();context(t,days);
+}
+function evaluation(){
+    const t=selectedTrust("eval-trust");if(!t)return;
+    const e=t.evaluation;
+    write("e-target",e.target_n);write("e-common",e.common_n);write("e-cal",e.common_calibrated_n);
+    const maes=Object.values(e.metrics).map(x=>x.mae).filter(x=>x!=null);write("e-best",maes.length?fmt(Math.min(...maes),2):"—");
+    $("e-table").replaceChildren(...Object.entries(e.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],v.issued,v.point_n,v.calibrated_n,fmt(v.mae,2),fmt(v.rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3)].map(x=>el("td",x)));return tr;}));
+    const rows=e.predictions.filter(r=>r.date>=e.start&&r.date<=e.end),model=$("e-model").value;
+    chart("e-plot",[{color:"#405f94",values:rows.map(r=>blank(r.actual))},{color:"#9b442e",values:rows.map(r=>({value:r.models[model].point,lower:r.models[model].lower,upper:r.models[model].upper}))}],rows.map(r=>dayLabel(r.date)));
+}
+function source(){
+    ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
+    $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
+    $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
+}
+for(const view of ["monthly","daily","eval","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="source")source();};}
+if(d){
+    const trusts=d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]));
+    options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
+    $("trust").onchange=daily;$("model").onchange=daily;
+    $("day").onchange=()=>{if(!$("day").value||$("day").value<$("day").min||$("day").value>$("day").max)$("day").value="2026-02-01";daily();};
+    for(const [id,n] of [["day-prev",-1],["day-next",1]])$(id).onclick=()=>{$("day").value=dateMove($("day").value,n);daily();};
+    $("reveal").onclick=()=>{const t=selectedTrust(),target=dateMove($("day").value,1),r=t.records.find(r=>r.date===target);write("actual","Consolidated observed outcome: "+pct(r?.occupancy)+" on "+target);$("actual").hidden=false;};
+    $("bed-change").oninput=scenario;$("demand-change").oninput=scenario;
+    $("eval-trust").onchange=evaluation;$("e-model").onchange=evaluation;
+}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;}
+orgs();monthly();source();

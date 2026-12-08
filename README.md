@@ -1,5 +1,16 @@
 # Hospital Capacity Replay
 
+## NHS research atlas
+
+The real-data interface covers monthly capacity, daily winter replay, retrospective forecast evaluation and a source register. Build it locally from the uploaded files:
+
+```bash
+pip install -r requirements-data.txt
+python -m capacity.atlas
+```
+
+Open `results/atlas.html` in a browser. The separate monthly-only build (`python -m capacity.atlas --monthly-only --output results/monthly-atlas.html`) remains available if daily source mapping fails. The winter series spans 24 November 2025 to 29 March 2026. The fixed evaluation period starts 12 January 2026. Published-date replay remains a synthetic experiment until original versioned releases are verified. See the workflow's `nhs-source-audit` artefact for generated HTML, source audit and fresh screenshots, when the respective steps succeed.
+
 Hospital bed occupancy changes from one day to the next. A forecast can look accurate in hindsight if it uses information that had not yet been published at the time of the prediction.
 
 Hospital Capacity Replay separates the observation date from the date on which the information became available. The workspace reconstructs a historical snapshot, produces a next-day baseline forecast and lets the researcher reveal the subsequent observation.
@@ -46,7 +57,7 @@ playwright install chromium
 PYTHONPATH=. python tests/browser.py
 ```
 
-The catalogue discovery step records available file links. It does not assign publication dates from filenames. A reviewed mapping adapter now supports local CSV and row-oriented Excel sources, with a source hash and row-level provenance manifest. The NHS catalogue currently returns no downloadable links in automated checks. No genuine workbook has yet been inspected or normalized; see the data contract for the manual source mapping process. BuildML model integration and real-data evaluation are subsequent development tasks.
+The catalogue discovery step records available file links. It does not assign publication dates from filenames. A reviewed mapping adapter now supports local CSV and row-oriented Excel sources, with a source hash and row-level provenance manifest. The NHS catalogue currently returns no downloadable links in automated checks. The uploaded NHS monthly data is validated. The winter adapter checks the consolidated workbooks against their original daily calendar and column headings. BuildML integration is deferred until baseline evaluation and temporal validity are established.
 
 ## Evaluate versioned releases
 
@@ -69,4 +80,4 @@ python -m capacity.monthly
 python -m capacity.inspect_workbooks
 ```
 
-The second command inventories the original workbook layouts before daily mapping. Monthly summaries must never be substituted for daily replay observations. The browser demo remains synthetic until the daily source mapping is reviewed and validated. See the `nhs-source-audit` workflow artifact for the audit output.
+The second command inventories the original workbook layouts before daily mapping. Monthly summaries must never be substituted for daily replay observations. The original demonstration remains a synthetic publication-vintage experiment. The separate NHS atlas uses the uploaded monthly and consolidated winter sources, with explicit retrospective evaluation. See the `nhs-source-audit` workflow artifact for the audit output.
