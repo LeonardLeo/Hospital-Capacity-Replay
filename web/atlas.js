@@ -112,11 +112,32 @@ function diagnostics(){
     const p=item.adaptive_vs_persistence;
     write("diag-pairs","Adaptive versus previous day: "+fmt(p.wins)+" smaller errors, "+fmt(p.losses)+" larger errors, "+fmt(p.ties)+" ties.");
 }
+function pooledComparison(){
+    const p=d.pooled_model, scope=$("ridge-sample").value;
+    const item=scope==="overall"?p?.overall:scope==="complete_context"?p?.complete_context:p?.months[scope];
+    if(!item){write("ridge-summary","No research results for this selection.");$("ridge-table").replaceChildren();$("ridge-plot").replaceChildren();write("ridge-result","");return;}
+    const labels={...names,ridge_beds:"Ridge · beds only",ridge_context:"Ridge · operational context"};
+    write("ridge-summary",fmt(item.common_n)+" matched observations · "+fmt(item.providers)+" providers · "+fmt(item.high_n)+" high-occupancy observations. Lagged discharge available on "+fmt(item.context_available.remaining_available)+" dates; ambulance on "+fmt(item.context_available.ambulance_available)+".");
+    $("ridge-table").replaceChildren(...Object.entries(item.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[labels[k],fmt(v.issued),fmt(v.mae,3),fmt(v.rmse,3),fmt(v.bias,3),fmt(v.macro_mae,3),fmt(v.high_mae,3)].map(x=>el("td",x)));return tr;}));
+    const values=Object.entries(item.metrics).filter(([k,v])=>v.mae!=null);
+    const max=Math.max(0.01,...values.map(([k,v])=>v.mae));
+    const plot=$("ridge-plot");plot.replaceChildren();plot.setAttribute("aria-label","Matched MAE bar chart");plot.setAttribute("role","group");
+    for(const [k,v] of values.sort((a,b)=>a[1].mae-b[1].mae)){
+        const row=el("div");row.style.cssText="margin:12px 0";const label=el("div",labels[k]+" · "+fmt(v.mae,3)+" pp");label.style.cssText="font-size:13px;margin-bottom:4px";
+        const track=el("div");track.style.cssText="height:12px;background:#eee9e1;border-radius:2px;overflow:hidden";
+        const bar=el("div");bar.style.cssText="height:100%;background:"+(k.startsWith("ridge")?"#b56a4e":"#536c91")+";width:"+(100*v.mae/max)+"%";track.append(bar);row.append(label,track);plot.append(row);
+    }
+    const base=item.metrics.persistence.mae,beds=item.metrics.ridge_beds.mae,ctx=item.metrics.ridge_context.mae;
+    const direction=(a,b)=>a==null||b==null?"unavailable":Math.abs(a-b)<1e-9?"identical":fmt(Math.abs(a-b),3)+" pp "+(a<b?"lower":"higher");
+    write("ridge-result","Context ridge MAE versus beds-only ridge: "+direction(ctx,beds)+". Beds-only ridge versus persistence: "+direction(beds,base)+". Lower is better.");
+    write("ridge-contract",JSON.stringify({design:p.design,weekly_fits:p.fit_manifest},null,2));
+}
 function evaluation(){
     const t=selectedTrust("eval-trust");if(!t)return;
     const e=t.evaluation;
     const c=d.cohort;
     diagnostics();
+    pooledComparison();
     write("cohort-summary",fmt(c.common_n)+" common scored provider-days across "+c.providers_with_common_dates+" eligible providers; "+fmt(c.common_calibrated_n)+" common calibrated observations. "+fmt(c.target_n)+" total target provider-days.");
     $("cohort-table").replaceChildren(...Object.entries(c.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],pct(v.issuance_rate==null?null:100*v.issuance_rate),fmt(v.pooled_mae,2),fmt(v.macro_mae,2),fmt(v.pooled_rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3),fmt(v.fp),fmt(v.fn)].map(x=>el("td",x)));return tr;}));
     write("e-target",e.target_n);write("e-common",e.common_n);write("e-cal",e.common_calibrated_n);
@@ -141,5 +162,6 @@ if(d){
     $("bed-change").oninput=scenario;$("demand-change").oninput=scenario;
     $("eval-trust").onchange=evaluation;$("e-model").onchange=evaluation;
     $("diag-scope").onchange=diagnostics;$("diag-period").onchange=diagnostics;
+    $("ridge-sample").onchange=pooledComparison;
 }else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;}
 orgs();monthly();source();
