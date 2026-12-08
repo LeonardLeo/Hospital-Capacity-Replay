@@ -65,3 +65,16 @@ jobs:
         with:
           name: nhs-source-catalogue
           path: data/catalogue.json
+  buildml-parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-data.txt "buildml==2.7.1" "scikit-learn==1.6.1" "pandas==2.2.3"
+      - run: python -m capacity.buildml_parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buildml-parity
+          path: results/buildml-parity.json
