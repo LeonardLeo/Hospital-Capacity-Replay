@@ -35,13 +35,14 @@ The intended metric is adult general and acute beds open and occupied at 8am. Do
 
 ```bash
 python -m capacity.acquire
+pip install -r requirements-data.txt
 python -m unittest discover -s tests -v
 pip install -r requirements-dev.txt
 playwright install chromium
 PYTHONPATH=. python tests/browser.py
 ```
 
-The catalogue discovery step records available file links. It does not assign publication dates from filenames. The first version has not yet inspected or normalized a genuine NHS workbook. BuildML model integration and real-data evaluation are subsequent development tasks.
+The catalogue discovery step records available file links. It does not assign publication dates from filenames. A reviewed mapping adapter now supports local CSV and row-oriented Excel sources, with a source hash and row-level provenance manifest. The NHS catalogue currently returns no downloadable links in automated checks. No genuine workbook has yet been inspected or normalized; see the data contract for the manual source mapping process. BuildML model integration and real-data evaluation are subsequent development tasks.
 
 ## Evaluate versioned releases
 
