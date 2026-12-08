@@ -118,9 +118,28 @@ jobs:
           files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.glob("*.png"))}
           assert len(files) == 14
           (root/"manifest.json").write_text(json.dumps({"source_commit":os.environ["SOURCE_SHA"],"validation_run":os.environ["RUN_ID"],"sha256":files},indent=2)+"\n", encoding="utf-8")
+          views = {"monthly":"Monthly capacity","daily":"Winter replay","evaluation":"Forecast evaluation","research":"Research findings","transfer":"Provider transfer","winter-context":"Winter context","source":"Source register"}
+          gallery = ["# Atlas screenshots", "", "Browser-captured viewport previews from the validated release. Full-page screenshots are in the workflow artefact.", ""]
+          for key, label in views.items():
+              gallery += ["## "+label, "", f"![{label} desktop view](desktop-{key}.png)", "", f"[Mobile view](mobile-{key}.png)", ""]
+          (root/"gallery.md").write_text("\n".join(gallery),encoding="utf-8")
+          readme = Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+          start, end = "<!-- ATLAS_SCREENSHOTS_START -->", "<!-- ATLAS_SCREENSHOTS_END -->"
+          assert text.count(start)==text.count(end)==1
+          block = "\n\n".join([start,
+              "### Monthly capacity",
+              "![Monthly capacity, England and reporting month](docs/atlas-screenshots/desktop-monthly.png)",
+              "### Research findings",
+              "![Paired forecast error research and sensitivity intervals](docs/atlas-screenshots/desktop-research.png)",
+              "### Winter context",
+              "![Confirmed COVID patient trends across the winter](docs/atlas-screenshots/desktop-winter-context.png)",
+              "[All seven desktop and mobile views](docs/atlas-screenshots/gallery.md) · [Screenshot provenance](docs/atlas-screenshots/manifest.json)", end])
+          a,b=text.index(start),text.index(end)+len(end)
+          readme.write_text(text[:a]+block+text[b:],encoding="utf-8")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/atlas-screenshots
+          git add docs/atlas-screenshots README.md
           git diff --cached --quiet || git commit -m "docs: publish verified atlas screenshots"
           git push origin "HEAD:refs/heads/$branch"
