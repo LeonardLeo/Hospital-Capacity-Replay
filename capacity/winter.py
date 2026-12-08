@@ -100,15 +100,18 @@ def cell_count(v):
     if x is not None and int(x)!=x:raise ValueError(f"Fractional daily count {v!r}")
     return x
 
-def extract_sheet(ws, providers, classifier, required, group_limit=None):
+def extract_sheet(ws, providers, classifier, required, group_limit=None, national=False):
     rows=list(ws.values)
     (h,columns),identity_width=map_columns(rows,classifier,required,group_limit)
     records={}
     unexpected=Counter()
     matched=set()
+    source_rows={}
     for i,row in enumerate(rows[h+1:],h+2):
         identity=[str(v).strip() for v in row[:identity_width] if v is not None]
         codes=set(identity)&set(providers)
+        if national and 'ENGLAND (All Acute Trusts)' in identity:
+            codes={'ENG'}
         if not codes:
             for val in identity:
                 if re.fullmatch(r"R[A-Z0-9]{2,4}",val):unexpected[val]+=1
@@ -117,6 +120,7 @@ def extract_sheet(ws, providers, classifier, required, group_limit=None):
         code=next(iter(codes))
         if code in matched:raise ValueError(f"{ws.title}:{i}: duplicate provider {code}")
         matched.add(code)
+        source_rows[code]=i
         for d,cols in columns.items():
             record={}
             for field,j in cols.items():
@@ -124,20 +128,23 @@ def extract_sheet(ws, providers, classifier, required, group_limit=None):
                 except ValueError as e:raise ValueError(f"{ws.title}!{get_column_letter(j+1)}{i}: {e}") from e
             records[code,d]=record
     if not matched:raise ValueError(f"{ws.title}: no matched provider codes")
-    return records,{"sheet":ws.title,"matched_providers":len(matched),"unmatched_provider_like_codes":dict(unexpected),
+    return records,{"sheet":ws.title,"matched_providers":len(matched-{"ENG"}),"unmatched_provider_like_codes":dict(unexpected),
                     "header_row":h+1,"date_count":len(columns),"first_date_columns":{k:get_column_letter(v+1) for k,v in columns[START].items()},
-                    "source_rows":{code:next(i for i,row in enumerate(rows[h+1:],h+2) if code in [str(v).strip() for v in row[:identity_width] if v is not None]) for code in matched},
+                    "source_rows":source_rows,
                     "date_columns":{d:{k:get_column_letter(v+1) for k,v in fields.items()} for d,fields in columns.items()}}
 
-def read_source(path,sheet,providers,classifier,required,group_limit=None):
+def read_source(path,sheet,providers,classifier,required,group_limit=None,national=False):
     wb=load_workbook(path,read_only=True,data_only=True)
     try:
-        records,audit=extract_sheet(wb[sheet],providers,classifier,required,group_limit)
+        ws=wb[sheet]
+        records,audit=extract_sheet(ws,providers,classifier,required,group_limit,national)
+        if sheet=='Adult G&A beds':
+            if text(ws['B8'].value)!='published:':raise ValueError('Unreviewed publication metadata')
+            published=parse_date(ws['C8'].value)
+            if published is None:raise ValueError('Missing consolidated publication date')
+            audit['consolidated_published_on']=published
     finally:wb.close()
     audit.update(file=str(path),sha256=sha256(path.read_bytes()).hexdigest())
-    if sheet=="Adult G&A beds":
-        # The published date is printed on the original consolidated worksheet.
-        audit["consolidated_published_on"]="2026-04-02"
     return records,audit
 
 def retrospective(rows,start="2026-01-12",end=END,threshold=95):
@@ -185,7 +192,7 @@ def retrospective(rows,start="2026-01-12",end=END,threshold=95):
 def load(root,monthly):
     providers={r["code"]:r["name"] for r in monthly["records"] if r["level"]=="Provider"}
     bed_path=next(root.glob("*UEC-Daily-SitRep*.xlsx"))
-    beds,bed_audit=read_source(bed_path,"Adult G&A beds",providers,bed_metric,("open","occupied"))
+    beds,bed_audit=read_source(bed_path,"Adult G&A beds",providers,bed_metric,("open","occupied"),national=True)
     context={}
     audits={"beds":bed_audit}
     # These independent sources use documented column groups. Never infer a value
@@ -201,6 +208,7 @@ def load(root,monthly):
             # An unreviewed supplementary layout must not corrupt validated bed data.
             audits[name]={"file":str(path),"status":"mapping rejected","reason":str(e)}
     trusts=[]
+    national_record=None
     for code in sorted({c for c,d in beds}):
         records=[]
         for d in DATES:
@@ -211,9 +219,12 @@ def load(root,monthly):
             for k,values in context.items():
                 r[k]=values.get((code,d))
             records.append(r)
-        trusts.append({"code":code,"name":providers[code],"records":records,"evaluation":retrospective(records)})
+        item={"code":code,"name":"England (All Acute Trusts)" if code=="ENG" else providers[code],"records":records,"evaluation":retrospective(records)}
+        if code=="ENG":national_record=item
+        else:trusts.append(item)
+    if national_record is None:raise ValueError("Published England All Acute Trusts series absent")
     summary={"providers":len(trusts),"dates":len(DATES),"provider_days":len(trusts)*len(DATES),
              "quality":dict(Counter(r["quality"] for t in trusts for r in t["records"])),
              "context_sources":list(context)}
     return {"kind":"official-consolidated-daily","start":START,"end":END,"publication_vintage":"unverified",
-            "trusts":trusts,"audit":audits,"summary":summary,"cohort":summarize(trusts)}
+            "trusts":trusts,"national":national_record,"audit":audits,"summary":summary,"cohort":summarize(trusts)}

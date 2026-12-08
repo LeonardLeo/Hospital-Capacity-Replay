@@ -5,12 +5,14 @@ import csv
 from pathlib import Path
 from .monthly import load as load_monthly
 from .winter import load as load_winter
+from .verify_source import verify
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def build(data_root,output,monthly_only=False):
     monthly=load_monthly(data_root)
     daily=None if monthly_only else load_winter(data_root/"nhs_data_2",monthly)
+    if daily:verify(monthly,daily)
     payload={"monthly":monthly,"daily":daily}
     out=Path(output)
     out.parent.mkdir(parents=True,exist_ok=True)

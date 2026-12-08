@@ -67,7 +67,7 @@ $("download").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')
     const csv=[fields.join(","),...records.map(r=>fields.map(k=>quote(safe(r[k]))).join(","))].join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="capacity-"+$("period").value+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
-function selectedTrust(id="trust"){return d?.trusts.find(t=>t.code===$(id).value);}
+function selectedTrust(id="trust"){return [d?.national,...(d?.trusts??[])].find(t=>t?.code===$(id).value);}
 function selectedDay(){return selectedTrust()?.records.find(r=>r.date===$("day").value);}
 function scenario(){
     const r=selectedDay(),delta=$("bed-change").valueAsNumber,change=$("demand-change").valueAsNumber;
@@ -113,13 +113,13 @@ function evaluation(){
     chart("e-plot",[{color:"#405f94",values:rows.map(r=>blank(r.actual))},{color:"#9b442e",values:rows.map(r=>({value:r.models[model].point,lower:r.models[model].lower,upper:r.models[model].upper}))}],rows.map(r=>dayLabel(r.date)));
 }
 function source(){
-    ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
+    ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Consolidated publication",d?.audit?.beds?.consolidated_published_on??"—"],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
     $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
     $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
 }
 for(const view of ["monthly","daily","eval","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="source")source();};}
 if(d){
-    const trusts=d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const trusts=[[d.national.code,d.national.name],...d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]))];
     options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
     $("trust").onchange=daily;$("model").onchange=daily;
     $("day").onchange=()=>{if(!$("day").value||$("day").value<$("day").min||$("day").value>$("day").max)$("day").value="2026-02-01";daily();};
