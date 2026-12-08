@@ -17,6 +17,18 @@ THRESHOLD=95.0
 ALERT=.5
 
 
+def rank_interval(point, sorted_errors):
+    """Conservative finite-sample equal-tail ranks; no exchangeability claim."""
+    n=len(sorted_errors)
+    if n==0:
+        raise ValueError("Empty residual sample")
+    lower_rank=(n+1)//10
+    upper_rank=(9*(n+1)+9)//10
+    lower=0.0 if lower_rank==0 else float(np.clip(point+sorted_errors[lower_rank-1],0,100))
+    upper=100.0 if upper_rank>n else float(np.clip(point+sorted_errors[upper_rank-1],0,100))
+    return lower,upper
+
+
 def calibrate(predictions, window=WINDOW, min_dates=MIN_DATES, min_pooled=MIN_POOLED):
     if not 1<=min_dates<=window or min_pooled<1:
         raise ValueError("Invalid calibration window")
@@ -65,7 +77,8 @@ def calibrate(predictions, window=WINDOW, min_dates=MIN_DATES, min_pooled=MIN_PO
                     # For 0 < threshold <= 100, clipping does not change
                     # whether a simulated value crosses the threshold.
                     probability=(len(errors)-np.searchsorted(errors,THRESHOLD-point,side="left"))/len(errors)
-                    estimates[m]={"lower":float(np.clip(point+lower,0,100)),
+                    rank_lower,rank_upper=rank_interval(point,errors)
+                    estimates[m]={"rank_lower":rank_lower,"rank_upper":rank_upper,"lower":float(np.clip(point+lower,0,100)),
                                   "upper":float(np.clip(point+upper,0,100)),
                                   "probability":float(probability)}
             output.append({"provider":code,"date":r["date"],"actual":r["actual"],
@@ -94,6 +107,9 @@ def score(rows):
         tn=len(pairs)-tp-fp-fn
         metrics[m]={"coverage":mean(p["lower"]<=a<=p["upper"] for a,p in pairs) if pairs else None,
                     "mean_width_pp":mean(p["upper"]-p["lower"] for _,p in pairs) if pairs else None,
+                    "rank_coverage":mean(p["rank_lower"]<=a<=p["rank_upper"] for a,p in pairs) if pairs else None,
+                    "rank_mean_width_pp":mean(p["rank_upper"]-p["rank_lower"] for _,p in pairs) if pairs else None,
+                    "rank_interval_score":mean((p["rank_upper"]-p["rank_lower"])+10*max(p["rank_lower"]-a,0)+10*max(a-p["rank_upper"],0) for a,p in pairs) if pairs else None,
                     "brier":mean((p["probability"]-(a>=THRESHOLD))**2 for a,p in pairs) if pairs else None,
                     "interval_score":mean((p["upper"]-p["lower"])+10*max(p["lower"]-a,0)+10*max(a-p["upper"],0) for a,p in pairs) if pairs else None,
                     "tp":tp,"fp":fp,"fn":fn,"tn":tn,
@@ -113,7 +129,7 @@ def report(predictions):
     rows=calibrate(predictions)
     months=sorted({r["date"][:7] for r in rows})
     return {"design":{"window_days":WINDOW,"min_prior_dates":MIN_DATES,"min_pooled_rows":MIN_POOLED,
-                      "interval_nominal":.8,"event_threshold":THRESHOLD,"alert_probability":ALERT,
+                      "interval_nominal":.8,"rank_alternative":"equal-tail order statistics at floor((n+1)/10) and ceil(9*(n+1)/10); support bounds if unavailable; exploratory after observing undercoverage","event_threshold":THRESHOLD,"alert_probability":ALERT,
                       "residual_source":"earlier common scored holdout predictions only",
                       "scope":"retrospective consolidated observations, not publication-vintage forecasts"},
             "overall":score(rows),"months":{m:score([r for r in rows if r["date"].startswith(m)]) for m in months},
