@@ -89,8 +89,9 @@ function renderEval(t){
     $("eval-title").textContent=published?"Publication-aware evaluation":"Daily availability simulation";
     $("eval-description").textContent=e.start+" to "+e.end+(published?" · scoring vintage "+e.scoring_as_of:" · retrospective daily data");
     const target=published?e.target_n:days(e.end,e.start)+1;
+    const targetReplays=t.replays.filter(r=>r.mode===mode&&move(r.date,1)>=e.start&&move(r.date,1)<=e.end);
     $("eval-target").textContent=target;
-    $("eval-actual").textContent=published?e.actual_n:e.common_dates;
+    $("eval-actual").textContent=published?e.actual_n:targetReplays.filter(r=>r.actual?.occupancy!=null).length;
     $("eval-common").textContent=published?e.common_calibrated_n:e.common_dates;
     const metrics=published?(choice==="individual"?e.metrics:choice==="common_point"?e.common_point_metrics:e.common_calibrated_metrics):e.metrics;
     $("metrics").replaceChildren();
@@ -102,7 +103,7 @@ function renderEval(t){
     $("eval-note").textContent=published?"Point and calibrated sample counts differ. Common point dates can still have unequal calibration availability. Alert rule: at least 50% probability of reaching 95% occupancy.":"The daily simulation uses common calibrated dates for all three models. Alert rule: at least 50% probability of reaching 95% occupancy.";
     const errors=modes[mode].map(m=>[m,metrics[m]?.mae_pp??null]);
     renderBars($("error-bars"),errors,Math.max(0,...errors.map(x=>x[1]??0))," pp");
-    renderBars($("availability-bars"),modes[mode].map(m=>[m,target?100*(e.metrics[m]?.point_n??e.metrics[m]?.n??0)/target:null]),100,"%");
+    renderBars($("availability-bars"),modes[mode].map(m=>[m,target?100*targetReplays.filter(r=>r.models[m]?.point!=null).length/target:null]),100,"%");
     const m=$("model").value;let rows=e.predictions.filter(r=>r.actual!=null&&r.models[m]?.point!=null);
     if(published&&choice!=="individual")rows=rows.filter(r=>modes[mode].every(k=>r.models[k].point!=null&&(choice!=="common_calibrated"||r.models[k].probability!=null)));
     $("eval-model-label").textContent=names[m];

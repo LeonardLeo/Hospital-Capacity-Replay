@@ -31,9 +31,8 @@ def generate(out):
             published=evaluate_published(db,code,'2025-11-01','2026-03-31','2026-04-10')
             october=evaluate_published(db,code,'2025-10-02','2025-10-31','2026-04-10')
             published_by_date={r['date']:r for r in october['predictions']+published['predictions']}
-            for row in all_rows:
-                d=row['observed_on']
-                if d<'2025-10-01' or d>='2026-03-31':continue
+            for offset in range((date(2026,3,31)-date(2025,10,1)).days):
+                d=shift('2025-10-01',offset)
                 for mode in ('published','retrospective'):
                     history=snapshot(db,code,d,mode);nextday=shift(d,1)
                     models=(published_by_date[nextday]['models'] if mode=='published' else {m:predict(history,d,m) for m in ('weekday','persistence','mean7')})
