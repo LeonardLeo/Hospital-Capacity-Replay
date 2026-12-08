@@ -41,7 +41,21 @@ The browser application is self-contained and does not need a running web server
 Generated full-page browser screenshots, runnable HTML, research exports and a checksum manifest are available in the `nhs-source-audit` artefact from the [validation workflow](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml). The viewport previews below are published only after validation.
 
 <!-- ATLAS_SCREENSHOTS_START -->
-[Previously validated application and screenshots (run 151)](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/runs/48172878976)
+
+### Monthly capacity
+
+![Monthly capacity, England and reporting month](docs/atlas-screenshots/desktop-monthly.png)
+
+### Research findings
+
+![Paired forecast error research and sensitivity intervals](docs/atlas-screenshots/desktop-research.png)
+
+### Winter context
+
+![Confirmed COVID patient trends across the winter](docs/atlas-screenshots/desktop-winter-context.png)
+
+[All seven desktop and mobile views](docs/atlas-screenshots/gallery.md) · [Screenshot provenance](docs/atlas-screenshots/manifest.json)
+
 <!-- ATLAS_SCREENSHOTS_END -->
 
 ## Run the NHS atlas
