@@ -20,6 +20,7 @@ jobs:
           name: synthetic-validation
           path: |
             demo/evaluation.json
+            demo/published-evaluation.json
             docs/screenshots/
   catalogue:
     runs-on: ubuntu-latest
