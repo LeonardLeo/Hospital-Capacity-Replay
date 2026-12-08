@@ -100,10 +100,23 @@ function daily(){
     $("day-prev").disabled=cutoff===$("day").min;$("day-next").disabled=cutoff===$("day").max;
     scenario();context(t,days);
 }
+function diagnostics(){
+    const a=d.diagnostics;
+    const selected=$("diag-scope").value==="selected";
+    $("diag-period").disabled=selected;
+    const period=$("diag-period").value;
+    const item=selected?a?.by_provider[$("eval-trust").value]:period==="all"?a?.overall:a?.by_month[period];
+    if(!item){write("diag-summary","No provider diagnostics for this selection. Choose a provider or the full cohort.");$("diag-table").replaceChildren();write("diag-pairs","");return;}
+    write("diag-summary",fmt(item.common_n)+" matched scored dates · "+fmt(item.high_occupancy_n)+" high-occupancy observations · "+fmt(item.target_n)+" target dates");
+    $("diag-table").replaceChildren(...Object.entries(item.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[k==="adaptive28"?"Adaptive (28 days)":names[k],fmt(v.issued),fmt(v.mae,3),fmt(v.rmse,3),fmt(v.bias,3),fmt(v.macro_mae,3),fmt(v.high_occupancy_mae,3)].map(x=>el("td",x)));return tr;}));
+    const p=item.adaptive_vs_persistence;
+    write("diag-pairs","Adaptive versus previous day: "+fmt(p.wins)+" smaller errors, "+fmt(p.losses)+" larger errors, "+fmt(p.ties)+" ties.");
+}
 function evaluation(){
     const t=selectedTrust("eval-trust");if(!t)return;
     const e=t.evaluation;
     const c=d.cohort;
+    diagnostics();
     write("cohort-summary",fmt(c.common_n)+" common scored provider-days across "+c.providers_with_common_dates+" eligible providers; "+fmt(c.common_calibrated_n)+" common calibrated observations. "+fmt(c.target_n)+" total target provider-days.");
     $("cohort-table").replaceChildren(...Object.entries(c.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],pct(v.issuance_rate==null?null:100*v.issuance_rate),fmt(v.pooled_mae,2),fmt(v.macro_mae,2),fmt(v.pooled_rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3),fmt(v.fp),fmt(v.fn)].map(x=>el("td",x)));return tr;}));
     write("e-target",e.target_n);write("e-common",e.common_n);write("e-cal",e.common_calibrated_n);
@@ -127,5 +140,6 @@ if(d){
     $("reveal").onclick=()=>{const t=selectedTrust(),target=dateMove($("day").value,1),r=t.records.find(r=>r.date===target);write("actual","Consolidated observed outcome: "+pct(r?.occupancy)+" on "+target);$("actual").hidden=false;};
     $("bed-change").oninput=scenario;$("demand-change").oninput=scenario;
     $("eval-trust").onchange=evaluation;$("e-model").onchange=evaluation;
+    $("diag-scope").onchange=diagnostics;$("diag-period").onchange=diagnostics;
 }else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;}
 orgs();monthly();source();
