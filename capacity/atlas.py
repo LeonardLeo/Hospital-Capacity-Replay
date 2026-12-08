@@ -12,6 +12,8 @@ from .pooled_model import run as run_pooled
 from .robustness import report as robust_report
 from .uncertainty import report as uncertainty_report
 from .verify_research import verify_research
+from .transfer import run as run_transfer
+from .failure_analysis import report as failure_report
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -30,6 +32,16 @@ def build(data_root,output,monthly_only=False):
         uncertainty = uncertainty_report(pooled["predictions"])
         verify_research(pooled,daily["robustness"],uncertainty)
         daily["uncertainty"] = {k:v for k,v in uncertainty.items() if k != "predictions"}
+        transfer = run_transfer(daily["trusts"],pooled)
+        if transfer["overall"]["n"] != pooled["overall"]["common_n"]:
+            raise ValueError("Transfer experiment changed the matched cohort")
+        if abs(transfer["overall"]["mae"]["heldout"]-1.6471583352204175)>1e-9 or (transfer["improved"],transfer["worse"])!=(108,23):
+            raise ValueError("Transfer results differ from independent calculations")
+        for fold,expected in zip(range(5),(2071,2002,2079,1984,1897)):
+            if transfer["folds"][str(fold)]["n"]!=expected:
+                raise ValueError("Transfer fold cohort changed")
+        daily["transfer"] = {k:v for k,v in transfer.items() if k not in ("predictions","fit_manifest")}
+        daily["failure_analysis"] = failure_report(daily,transfer)
         if daily["robustness"]["overall"]["ridge_beds__persistence"]["n"] != pooled["overall"]["common_n"]:
             raise ValueError("Paired robustness sample differs from point experiment")
         if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
@@ -51,6 +63,9 @@ def build(data_root,output,monthly_only=False):
         for key,result in daily["robustness"]["overall"].items():
             print("Robustness",key,json.dumps({k:v for k,v in result.items() if k not in ("by_provider","by_date")}))
         print("Uncertainty:",json.dumps(daily["uncertainty"]["overall"]))
+        (out.parent/"provider-transfer.json").write_text(json.dumps(transfer,indent=2,allow_nan=False),encoding="utf-8")
+        (out.parent/"provider-failure-analysis.json").write_text(json.dumps(daily["failure_analysis"],indent=2,allow_nan=False),encoding="utf-8")
+        print("Provider transfer:",json.dumps({k:v for k,v in transfer.items() if k not in ("predictions","fit_manifest","by_provider")}))
         print("Pooled model:",json.dumps(pooled["overall"]))
         print("Pooled complete context:",json.dumps(pooled["complete_context"]))
         print("Diagnostics:",json.dumps(daily["diagnostics"]["overall"]))
