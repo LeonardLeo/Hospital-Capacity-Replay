@@ -35,6 +35,7 @@ The browser application is self-contained and does not need a running web server
 | Forecast evaluation | Compare matched baseline, adaptive and pooled-regression errors by date and provider. |
 | Research findings | Examine paired error gains, cluster and calendar-block sensitivity intervals, reliability plots and prediction interval alternatives. |
 | Provider transfer | Compare models fitted without the test providers, investigate deterioration and trace additional forecast errors to original workbook cells. |
+| Winter context | Explore confirmed COVID-19 bed counts and separately scoped NHS 111 contact volumes and response rates. |
 | Source register | Review workbook mappings, file hashes, coverage and source definitions. |
 
 Generated browser screenshots and runnable HTML are available in the `nhs-source-audit` artefact from the [validation workflow](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml). Use a successful run for the revision being inspected.
@@ -60,7 +61,7 @@ python -m capacity.atlas --monthly-only --output results/monthly-atlas.html
 
 The monthly series contains 24 original CSV files and 202,464 source rows. It uses published adult general and acute bed totals, preserving the original geographic reporting levels. Monthly summaries are not used as daily forecast observations.
 
-The winter workbook covers 24 November 2025 to 29 March 2026, with 134 providers and 126 reporting dates. The adult general and acute metric refers to open and occupied beds at 8am. The national All Acute Trusts row remains separate from the training cohort. Discharge and ambulance mappings are checked against 92,232 original supplementary source cells. The COVID and NHS 111 workbooks are inventoried but not joined into the forecasting dataset.
+The winter workbook covers 24 November 2025 to 29 March 2026, with 134 providers and 126 reporting dates. The adult general and acute metric refers to open and occupied beds at 8am. The national All Acute Trusts row remains separate from the training cohort. Discharge and ambulance mappings are checked against 92,232 original supplementary source cells. The COVID patient series covers all 134 providers plus England. NHS 111 includes 28 service areas plus England. A further 35,280 source counts are independently checked. Both sources are descriptive context only; they are not joined into forecasting. The staff-absence worksheets have 252 conflicting date headings and are quarantined.
 
 The evaluation period begins on 12 January 2026. Models use earlier observations and weekly expanding training windows. The consolidated workbook states a publication date of 2 April 2026. That does not establish when individual earlier observations first became available. The real-data model evaluation therefore assumes daily availability retrospectively.
 
@@ -77,8 +78,21 @@ Original sources: [2024–25 bed availability](https://www.england.nhs.uk/statis
 | `forecast-robustness.json`, `forecast-uncertainty.json` | Paired error sensitivity, calibration and interval forecasts |
 | `provider-transfer.json` | Provider group membership, fit manifests and held-out predictions |
 | `provider-failure-analysis.json` | Provider characteristics and original source-cell references for additional errors |
+| `additional-source-audit.json` | Verified COVID and NHS 111 values, source coordinates and staff date conflicts |
+| `buildml-parity.json` (optional proof) | Version-pinned chronological and provider-disjoint point forecast parity |
 
-For reproduction details, read the [data contract](docs/data-contract.md), [winter source verification](docs/winter-verification.md), [temporal model contract](docs/temporal-model-contract.md), [robustness and uncertainty methodology](docs/forecast-robustness.md) and [provider transfer experiment](docs/provider-transfer.md).
+For reproduction details, read the [data contract](docs/data-contract.md), [winter source verification](docs/winter-verification.md), [temporal model contract](docs/temporal-model-contract.md), [robustness and uncertainty methodology](docs/forecast-robustness.md) and [provider transfer experiment](docs/provider-transfer.md) and [additional winter source review](docs/additional-winter-sources.md).
+
+## BuildML compatibility proof
+
+The NumPy reference model remains the main forecasting engine. A separate executable proof uses the public BuildML Session API, explicitly injected training and test memberships, training-only standardization, and the same ridge estimator. It compares scored point predictions for the pooled and provider-disjoint experiments. No new library dependency is required to open or build the atlas.
+
+```bash
+python -m pip install -r requirements-data.txt "buildml==2.7.1" "scikit-learn==1.6.1" "pandas==2.2.3"
+python -m capacity.buildml_parity
+```
+
+The proof is checked in its own workflow job. See its successful run and generated parity report before claiming compatibility; it does not establish equivalence for other BuildML workflows.
 
 ## Publication-aware replay
 
