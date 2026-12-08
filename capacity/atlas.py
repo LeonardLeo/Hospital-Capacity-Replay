@@ -11,6 +11,7 @@ from .verify_context import verify_context
 from .pooled_model import run as run_pooled
 from .robustness import report as robust_report
 from .uncertainty import report as uncertainty_report
+from .verify_research import verify_research
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -27,6 +28,7 @@ def build(data_root,output,monthly_only=False):
         daily["pooled_model"] = {k:v for k,v in pooled.items() if k != "predictions"}
         daily["robustness"] = robust_report(pooled["predictions"])
         uncertainty = uncertainty_report(pooled["predictions"])
+        verify_research(pooled,daily["robustness"],uncertainty)
         daily["uncertainty"] = {k:v for k,v in uncertainty.items() if k != "predictions"}
         if daily["robustness"]["overall"]["ridge_beds__persistence"]["n"] != pooled["overall"]["common_n"]:
             raise ValueError("Paired robustness sample differs from point experiment")
