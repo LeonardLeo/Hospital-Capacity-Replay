@@ -104,6 +104,12 @@ def main():
             expect(page.locator("#unc-note")).to_contain_text("2026-02")
             page.locator("#unc-model").select_option("ridge_beds")
             page.locator("#unc-period").select_option("overall")
+            before = page.locator("#unc-table tr").nth(3).locator("td").nth(1).inner_text()
+            page.locator("#unc-interval").select_option("rank")
+            expect(page.locator("#unc-table tr").nth(3).locator("td").nth(1)).not_to_have_text(before)
+            expect(page.locator("#unc-table tr").nth(3).locator("td").nth(1)).to_have_text("86.0%")
+            page.locator("#unc-interval").select_option("empirical")
+            expect(page.locator("#unc-table tr").nth(3).locator("td").nth(1)).to_have_text(before)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
             page.screenshot(path=screenshots/f"{label}-research.png",full_page=True)
             page.locator("#nav-source").click()
