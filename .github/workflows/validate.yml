@@ -1,5 +1,8 @@
 name: Validate foundation
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -19,6 +22,7 @@ jobs:
           path: |
             demo/evaluation.json
             demo/published-evaluation.json
+            demo/index.html
       - run: pip install -r requirements-dev.txt
       - run: playwright install --with-deps chromium
       - run: rm -f docs/screenshots/*.png
