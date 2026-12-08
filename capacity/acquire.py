@@ -2,7 +2,7 @@
 import argparse,json,re
 from html.parser import HTMLParser
 from urllib.parse import urljoin,urlparse,unquote
-from urllib.request import urlopen,Request
+from urllib.request import build_opener, HTTPRedirectHandler, Request
 from pathlib import Path
 
 BASE='https://www.england.nhs.uk/statistics/statistical-work-areas/'
@@ -25,19 +25,32 @@ class Links(HTMLParser):
             if allowed(url) and re.search(r'\.(?:csv|xlsx|zip)$',urlparse(url).path,re.I):self.links.append({'url':url,'label':label,'published_on':None})
             self.href=None
 
+class SafeRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not allowed(newurl):raise ValueError('Unexpected redirect')
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
 def get(url,limit):
     if not allowed(url):raise ValueError('Only HTTPS NHS England sources allowed')
-    with urlopen(Request(url,headers={'User-Agent':'HospitalCapacityReplay research catalogue'}),timeout=60) as res:
+    with build_opener(SafeRedirect()).open(Request(url,headers={'User-Agent':'HospitalCapacityReplay research catalogue'}),timeout=60) as res:
         if not allowed(res.geturl()):raise ValueError('Unexpected redirect')
         raw=res.read(limit+1)
         if len(raw)>limit:raise ValueError('Response exceeds limit')
         return raw
 
+def parse_catalogue(url,html):
+    parser=Links(url);parser.feed(html)
+    links=list({r['url']:r for r in parser.links}.values())
+    challenge=any(marker in html.lower() for marker in ('verify that you', 'javascript is disabled', 'checking your browser', 'cf-challenge', 'enable javascript and then reload'))
+    status='discovered' if links else 'verification challenge' if challenge else 'no download links found'
+    return {'source':url,'links':links,'status':status}
+
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',default='data/catalogue.json');a=p.parse_args();result={}
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',default='data/catalogue.json');p.add_argument('--require-links',action='store_true');a=p.parse_args();result={}
     for k,url in CATALOGUES.items():
         try:
-            parser=Links(url);parser.feed(get(url,5_000_000).decode('utf-8'));links=list({r['url']:r for r in parser.links}.values());result[k]={'source':url,'links':links,'status':'discovered' if links else 'no download links found'}
+            html=get(url,5_000_000).decode('utf-8');result[k]=parse_catalogue(url,html)
         except Exception as e:result[k]={'source':url,'status':'unavailable','error':str(e),'links':[]}
     Path(a.output).parent.mkdir(parents=True,exist_ok=True);Path(a.output).write_text(json.dumps(result,indent=2));print(json.dumps({k:{'status':v['status'],'links':len(v['links'])} for k,v in result.items()},indent=2))
+    if a.require_links and not all(v['links'] for v in result.values()):raise SystemExit(2)
 if __name__=='__main__':main()
