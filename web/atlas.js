@@ -204,6 +204,8 @@ function uncertaintyCharts(){
     if(!r)return;
     const stats=[["Common calibrated dates",fmt(r.common_n)],["Providers",fmt(r.providers)],["Provider residuals",fmt(r.provider_calibrated)],["Pooled fallback",fmt(r.pooled_calibrated)]];
     $("unc-summary").replaceChildren(...stats.map(([k,v])=>{const b=el("div");b.className="stat";b.append(el("small",k),el("strong",v));return b;}));
+    const rank=$("unc-interval").value==="rank";
+    const coverage=v=>rank?v.rank_coverage:v.coverage, width=v=>rank?v.rank_mean_width_pp:v.mean_width_pp, intervalScore=v=>rank?v.rank_interval_score:v.interval_score;
     const sel=r.metrics[model],bins=sel.reliability.filter(b=>b.n>0),max=Math.max(1,...bins.map(b=>b.n));
     let add=svgPlot("unc-reliability",440,340,"Probability reliability for "+researchNames[model]);
     const x=v=>52+v*340,y=v=>280-v*250;
@@ -214,9 +216,9 @@ function uncertaintyCharts(){
     add=svgPlot("unc-coverage",440,340,"Observed coverage compared with nominal 80 percent");
     const cx=v=>150+v*240;
     add("line",{x1:cx(.8),x2:cx(.8),y1:22,y2:264,stroke:"#9b442e","stroke-dasharray":"4 4"});
-    Object.entries(r.metrics).forEach(([k,v],i)=>{const yy=38+i*49;plotText(add,4,yy+12,researchNames[k]);if(v.coverage!=null){add("rect",{x:cx(0),y:yy,width:240*v.coverage,height:16,fill:k.startsWith("ridge")?"#9b442e":"#405f94"});plotText(add,430,yy+12,pct(100*v.coverage),"end");}});
+    Object.entries(r.metrics).forEach(([k,v],i)=>{const yy=38+i*49;plotText(add,4,yy+12,researchNames[k]);if(coverage(v)!=null){add("rect",{x:cx(0),y:yy,width:240*coverage(v),height:16,fill:k.startsWith("ridge")?"#9b442e":"#405f94"});plotText(add,430,yy+12,pct(100*coverage(v)),"end");}});
     plotText(add,cx(.8),285,"80% nominal","middle");plotText(add,cx(0),310,"0%","start");plotText(add,cx(1),310,"100%","end");
-    $("unc-table").replaceChildren(...Object.entries(r.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[researchNames[k],v.coverage==null?"—":pct(100*v.coverage),fmt(v.mean_width_pp,3),fmt(v.interval_score,3),fmt(v.brier,4),fmt(v.fn),fmt(v.fp)].map(v=>el("td",v)));return tr;}));
+    $("unc-table").replaceChildren(...Object.entries(r.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[researchNames[k],coverage(v)==null?"—":pct(100*coverage(v)),fmt(width(v),3),fmt(intervalScore(v),3),fmt(v.brier,4),fmt(v.fn),fmt(v.fp)].map(v=>el("td",v)));return tr;}));
     write("unc-note",r.common_n?("Scored "+r.first_scored+" to "+r.last_scored+" · "+fmt(r.events)+" observed threshold events · alert probability 50%. Point forecasts without sufficient prior residuals are excluded for every method."):"No calibrated observations for this period. Warm-up dates are not assigned a probability.");
 }
 function research(){robustCharts();uncertaintyCharts();}
@@ -240,7 +242,7 @@ if(d){
     for(const id of ["robust-comparison","robust-population"])$(id).onchange=robustCharts;
     for(const id of ["robust-sort","robust-filter"])$(id).onchange=robustProviders;
     $("robust-search").oninput=robustProviders;
-    for(const id of ["unc-period","unc-model"])$(id).onchange=uncertaintyCharts;
+    for(const id of ["unc-period","unc-model","unc-interval"])$(id).onchange=uncertaintyCharts;
     $("robust-export").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';const safe=x=>typeof x==="string"&&/^[=+@-]/.test(x)?"\'"+x:x;const rows=providerResults();const lines=["provider,name,n,reference_mae,candidate_mae,gain_pp",...rows.map(p=>[p.provider,providerNames.get(p.provider),p.n,p.reference_mae,p.candidate_mae,p.gain_pp].map(v=>quote(safe(v))).join(","))];const url=URL.createObjectURL(new Blob([lines.join("\\r\\n").replaceAll("\\r\\n","\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="paired-provider-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 }else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;}
 orgs();monthly();source();
