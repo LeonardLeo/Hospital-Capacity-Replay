@@ -59,3 +59,14 @@ python -m capacity.backtest --db data/releases.sqlite --trust TRUST_CODE --start
 The date range describes forecast targets. Each prediction is made at the end of the preceding day. The scoring date fixes the version of the observed outcome used for evaluation. It must be at least as late as the last target date. The latest-available and available seven-day mean baselines use the most recent published observation, rather than assuming yesterday's report is already available. The weekday baseline retains its exact seven-day lag. The seven-day mean requires seven consecutive observed dates.
 
 The default calibration window is 90 days with at least 30 previously published outcomes. Model-specific and common-date metrics are reported separately, so a method cannot appear more accurate simply by declining difficult forecasts. Point and calibrated sample counts are also separated. These are research estimates, not operational or clinical recommendations.
+
+## NHS source data
+
+The original monthly files and five winter workbooks are supplied under `data/`. The monthly CSVs use a long-format period, organisation, metric and type structure. Each month has one reporting period, not a set of daily records. The monthly reader selects published adult G&A totals rather than adding separately rounded components; England, region and ICB All Type rows are kept separate from providers. Length-of-stay metrics in this source cover all ages and are explicitly labelled as such. Source row references and file SHA-256 hashes are retained. Unverified publication dates are not invented.
+
+```bash
+python -m capacity.monthly
+python -m capacity.inspect_workbooks
+```
+
+The second command inventories the original workbook layouts before daily mapping. Monthly summaries must never be substituted for daily replay observations. The browser demo remains synthetic until the daily source mapping is reviewed and validated. See the `nhs-source-audit` workflow artifact for the audit output.

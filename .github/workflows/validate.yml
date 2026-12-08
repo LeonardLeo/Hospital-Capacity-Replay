@@ -31,6 +31,21 @@ jobs:
         with:
           name: synthetic-browser-screenshots
           path: docs/screenshots/
+  real-data:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-data.txt
+      - run: python -m capacity.monthly
+      - run: python -m capacity.inspect_workbooks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nhs-source-audit
+          path: results/
   catalogue:
     runs-on: ubuntu-24.04
     steps:
@@ -38,7 +53,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m capacity.acquire --require-links
+      - run: python -m capacity.acquire
+        # Online discovery is diagnostic; local source validation is a separate job.
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -26,9 +26,9 @@ function chart(root,series,first,end,threshold=95){
     const values=series.flatMap(s=>s.points.flatMap(p=>[p.value,p.lower,p.upper]).filter(v=>v!=null));
     const low=Math.max(0,Math.min(80,...values)-2),high=100;
     const span=Math.max(1,days(end,first)),x=d=>58+days(d,first)/span*606,y=v=>220-(v-low)/(high-low)*190;
-    for(let i=0;i<5;i++){const v=low+(high-low)*i/4,py=y(v);add("line",{x1:58,x2:664,y1:py,y2:py,stroke:"#d9e3e5"});add("text",{x:48,y:py+4,"text-anchor":"end",fill:"#526773","font-size":13},v.toFixed(0)+"%");}
+    for(let i=0;i<5;i++){const v=low+(high-low)*i/4,py=y(v);add("line",{x1:58,x2:664,y1:py,y2:py,stroke:"#dce1e8"});add("text",{x:48,y:py+4,"text-anchor":"end",fill:"#586274","font-size":13},v.toFixed(0)+"%");}
     if(threshold>=low&&threshold<=high){add("line",{x1:58,x2:664,y1:y(threshold),y2:y(threshold),stroke:"#a75a18","stroke-dasharray":"4 5",opacity:.6});}
-    for(let i=0;i<5;i++){const d=move(first,Math.round(span*i/4));add("text",{x:x(d),y:246,"text-anchor":i===0?"start":i===4?"end":"middle",fill:"#526773","font-size":13},dateLabel(d));}
+    for(let i=0;i<5;i++){const d=move(first,Math.round(span*i/4));add("text",{x:x(d),y:246,"text-anchor":i===0?"start":i===4?"end":"middle",fill:"#586274","font-size":13},dateLabel(d));}
     for(const s of series){let prev=null;for(const p of s.points){
         if(p.date<first||p.date>end||p.value==null){prev=null;continue;}
         if(p.lower!=null&&p.upper!=null)add("line",{x1:x(p.date),x2:x(p.date),y1:y(p.lower),y2:y(p.upper),stroke:"#8a729d","stroke-width":s.points.length>30?1.7:5,opacity:.65});
@@ -36,7 +36,7 @@ function chart(root,series,first,end,threshold=95){
         if(s.points.length<=32||!prev||days(p.date,prev.date)!==1)add("circle",{cx:x(p.date),cy:y(p.value),r:s.points.length===1?5:2.3,fill:s.color,stroke:s.points.length===1?"white":"none"});
         prev=p;
     }}
-    if(!values.length)add("text",{x:350,y:130,"text-anchor":"middle",fill:"#526773","font-size":15},"No valid values in this window");
+    if(!values.length)add("text",{x:350,y:130,"text-anchor":"middle",fill:"#586274","font-size":15},"No valid values in this window");
 }
 function scenario(){
     for(const id of ["scenario-free","scenario-short","scenario-required","scenario-change"])$(id).textContent="—";
@@ -107,7 +107,7 @@ function renderEval(t){
     const m=$("model").value;let rows=e.predictions.filter(r=>r.actual!=null&&r.models[m]?.point!=null);
     if(published&&choice!=="individual")rows=rows.filter(r=>modes[mode].every(k=>r.models[k].point!=null&&(choice!=="common_calibrated"||r.models[k].probability!=null)));
     $("eval-model-label").textContent=names[m];
-    chart($("eval-plot"),[{color:"#176c68",points:rows.map(r=>({date:r.date,value:r.actual}))},{color:"#a75a18",points:rows.map(r=>({date:r.date,value:r.models[m].point,lower:r.models[m].lower,upper:r.models[m].upper}))}],e.start,e.end);
+    chart($("eval-plot"),[{color:"#315b9a",points:rows.map(r=>({date:r.date,value:r.actual}))},{color:"#a75a18",points:rows.map(r=>({date:r.date,value:r.models[m].point,lower:r.models[m].lower,upper:r.models[m].upper}))}],e.start,e.end);
 }
 function render(){
     const t=DATA.trusts.find(t=>t.code===$("trust").value);
@@ -127,7 +127,7 @@ function render(){
     $("chart-range").textContent=dateLabel(move(current.date,-27))+" – "+dateLabel(current.date)+" cutoff";
     $("source").textContent=last?JSON.stringify(last.sources,null,2):"No source";
     $("reveal").disabled=false;
-    chart($("plot"),[{color:"#176c68",points:pressure.window.map(r=>({date:r.date,value:r.occupancy}))},{color:"#a75a18",points:[{date:move(current.date,1),value:p.point,lower:p.lower,upper:p.upper}]}],move(current.date,-27),move(current.date,1));
+    chart($("plot"),[{color:"#315b9a",points:pressure.window.map(r=>({date:r.date,value:r.occupancy}))},{color:"#a75a18",points:[{date:move(current.date,1),value:p.point,lower:p.lower,upper:p.upper}]}],move(current.date,-27),move(current.date,1));
     renderPressure(pressure);scenario();renderComparison();renderEval(t);
 }
 for(const m of Object.keys(modes))$(m).onclick=()=>{mode=m;for(const n of Object.keys(modes))$(n).setAttribute("aria-pressed",String(n===m));setModels();render();};
