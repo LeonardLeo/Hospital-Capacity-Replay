@@ -14,6 +14,7 @@ from .uncertainty import report as uncertainty_report
 from .verify_research import verify_research
 from .transfer import run as run_transfer
 from .failure_analysis import report as failure_report
+from .additional_sources import load as load_additional
 
 ROOT=Path(__file__).resolve().parents[1]
 
@@ -42,6 +43,7 @@ def build(data_root,output,monthly_only=False):
                 raise ValueError("Transfer fold cohort changed")
         daily["transfer"] = {k:v for k,v in transfer.items() if k not in ("predictions","fit_manifest")}
         daily["failure_analysis"] = failure_report(daily,transfer)
+        daily["additional_sources"] = load_additional(data_root/"nhs_data_2",daily)
         if daily["robustness"]["overall"]["ridge_beds__persistence"]["n"] != pooled["overall"]["common_n"]:
             raise ValueError("Paired robustness sample differs from point experiment")
         if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
@@ -66,6 +68,11 @@ def build(data_root,output,monthly_only=False):
         (out.parent/"provider-transfer.json").write_text(json.dumps(transfer,indent=2,allow_nan=False),encoding="utf-8")
         (out.parent/"provider-failure-analysis.json").write_text(json.dumps(daily["failure_analysis"],indent=2,allow_nan=False),encoding="utf-8")
         print("Provider transfer:",json.dumps({k:v for k,v in transfer.items() if k not in ("predictions","fit_manifest","by_provider")}))
+        additional=daily["additional_sources"]
+        (out.parent/"additional-source-audit.json").write_text(json.dumps(additional,indent=2,allow_nan=False),encoding="utf-8")
+        print("Additional COVID:",json.dumps({k:v for k,v in additional["covid"].items() if k not in ("dates","series","excluded_rows","staffing")}))
+        print("Staff date conflicts:",json.dumps({k:{"status":v["status"],"count":v["count"]} for k,v in additional["covid"]["staffing"].items()}))
+        print("Additional NHS111:",json.dumps({k:v for k,v in additional["iuc"].items() if k not in ("dates","areas","audit")}))
         print("Pooled model:",json.dumps(pooled["overall"]))
         print("Pooled complete context:",json.dumps(pooled["complete_context"]))
         print("Diagnostics:",json.dumps(daily["diagnostics"]["overall"]))
