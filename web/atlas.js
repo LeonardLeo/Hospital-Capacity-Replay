@@ -20,13 +20,13 @@ function chart(id,series,labels,kind="percent"){
     const isRate=kind==="percent"||kind==="rate";
     svg.setAttribute("viewBox","0 0 "+width+" 250");svg.setAttribute("role","img");
     const seriesNames=series.map((s,i)=>s.label??("Series "+(i+1)));
-    svg.setAttribute("aria-label",seriesNames.join(" and ")+" across "+labels.length+" reporting positions. Exact plotted values are available below.");root.append(svg);
+    svg.setAttribute("aria-label",seriesNames.join(" and ")+" across "+labels.length+" reporting positions. Plotted values are available below.");root.append(svg);
     const add=(tag,a,t)=>{let n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(a))n.setAttribute(k,v);if(t!==undefined)n.textContent=t;svg.append(n);return n;};
     const values=series.flatMap(s=>s.values.flatMap(v=>[v.value,v.lower,v.upper]).filter(v=>v!=null));
     const low=kind==="percent"?Math.max(0,Math.floor(Math.min(90,...values)/5)*5-2):0;
     const high=isRate?100:Math.max(1,...values)*1.08;
     const x=i=>left+i/Math.max(1,labels.length-1)*(right-left),y=v=>bottom-(v-low)/(high-low)*(bottom-top);
-    const valueText=v=>v==null?"Unavailable":isRate?pct(v):fmt(v,Number.isInteger(v)?0:1);
+    const valueText=v=>v==null?"Unavailable":isRate?fmt(v,3)+"%":fmt(v,Number.isInteger(v)?0:3);
     for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:left,x2:right,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:left-8,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(isRate?"%":""));}
     if(kind==="percent"&&low<=95&&!id.startsWith("context-"))add("line",{x1:left,x2:right,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
     const steps=Math.min(width<450?3:5,labels.length-1);
