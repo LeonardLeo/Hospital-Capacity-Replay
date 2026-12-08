@@ -18,6 +18,27 @@ from .additional_sources import load as load_additional
 
 ROOT=Path(__file__).resolve().parents[1]
 
+def portable_provenance(value, data_root):
+    """Keep source references portable after all filesystem-based checks pass."""
+    root=Path(data_root).resolve()
+    def walk(node):
+        if isinstance(node,dict):
+            for key,item in node.items():
+                if key in ("file","source","source_file") and isinstance(item,str):
+                    try:
+                        relative=Path(item).resolve().relative_to(root)
+                    except ValueError:
+                        continue
+                    node[key]="data/"+relative.as_posix()
+                else:
+                    walk(item)
+        elif isinstance(node,list):
+            for item in node:
+                walk(item)
+    walk(value)
+    return value
+
+
 def build(data_root,output,monthly_only=False):
     monthly=load_monthly(data_root)
     daily=None if monthly_only else load_winter(data_root/"nhs_data_2",monthly)
@@ -48,7 +69,7 @@ def build(data_root,output,monthly_only=False):
             raise ValueError("Paired robustness sample differs from point experiment")
         if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
             raise ValueError("Diagnostics changed the matched comparison sample")
-    payload={"monthly":monthly,"daily":daily}
+    payload=portable_provenance({"monthly":monthly,"daily":daily},data_root)
     out=Path(output)
     out.parent.mkdir(parents=True,exist_ok=True)
     template=(ROOT/"web/atlas.html").read_text(encoding="utf-8")
