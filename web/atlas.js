@@ -146,12 +146,86 @@ function evaluation(){
     const rows=e.predictions.filter(r=>r.date>=e.start&&r.date<=e.end),model=$("e-model").value;
     chart("e-plot",[{color:"#405f94",values:rows.map(r=>blank(r.actual))},{color:"#9b442e",values:rows.map(r=>({value:r.models[model].point,lower:r.models[model].lower,upper:r.models[model].upper}))}],rows.map(r=>dayLabel(r.date)));
 }
+const researchNames={...names,ridge_beds:"Beds-only ridge",ridge_context:"Operational ridge"};
+const providerNames=new Map((d?.trusts??[]).map(t=>[t.code,t.name]));
+function svgPlot(id,w,h,label){
+    const root=$(id);root.replaceChildren();
+    const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox","0 0 "+w+" "+h);svg.setAttribute("role","img");svg.setAttribute("aria-label",label);root.append(svg);
+    return (tag,attrs,value)=>{const node=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);if(value!=null)node.textContent=value;svg.append(node);return node;};
+}
+const plotText=(add,x,y,t,anchor="start",fill="#656571",size=12)=>add("text",{x,y,"text-anchor":anchor,fill,"font-size":size},t);
+const signed=v=>v==null?"—":(v>0?"+":"")+fmt(v,3);
+function robustSelection(){return d?.robustness?.[$("robust-population").value]?.[$("robust-comparison").value];}
+function providerResults(){
+    const r=robustSelection();if(!r)return [];
+    const search=$("robust-search").value.trim().toLowerCase(),filter=$("robust-filter").value,sort=$("robust-sort").value;
+    const rows=r.by_provider.filter(p=>(p.provider+" "+(providerNames.get(p.provider)??"")).toLowerCase().includes(search)&&(filter==="all"||(filter==="better"?p.gain_pp>1e-10:p.gain_pp< -1e-10)));
+    return rows.sort((a,b)=>sort==="name"?(providerNames.get(a.provider)??a.provider).localeCompare(providerNames.get(b.provider)??b.provider):sort==="gain"?b.gain_pp-a.gain_pp:a.gain_pp-b.gain_pp);
+}
+function robustProviders(){
+    const rows=providerResults(),r=robustSelection();
+    write("robust-count",fmt(rows.length)+" of "+fmt(r?.providers??0)+" providers · results describe forecast error, not clinical performance");
+    $("robust-table").replaceChildren(...rows.map(p=>{
+        const tr=el("tr"),last=el("td",signed(p.gain_pp));last.className=p.gain_pp>0?"gain-positive":"gain-negative";
+        tr.append(...[p.provider+" · "+(providerNames.get(p.provider)??p.provider),fmt(p.n),fmt(p.reference_mae,3),fmt(p.candidate_mae,3)].map(v=>el("td",v)),last);return tr;
+    }));
+}
+function robustCharts(){
+    const r=robustSelection();if(!r)return;
+    write("robust-gain",signed(r.gain_pp)+" pp");
+    write("robust-headline",researchNames[r.candidate]+" versus "+researchNames[r.reference]+" · "+fmt(r.n)+" paired observations");
+    ledger("robust-ledger",[["Eligible providers",fmt(r.providers)],["Equal-provider gain",signed(r.equal_provider_gain_pp)+" pp"],["Providers with lower error",fmt(r.provider_improved)],["Providers with higher error",fmt(r.provider_worse)],["Leave-one-provider-out range",signed(r.leave_one_provider_out.min)+" to "+signed(r.leave_one_provider_out.max)+" pp"]]);
+    const entries=[["Provider clusters",r.provider_cluster],["7-day blocks",r.date_blocks["7"]],["14-day blocks",r.date_blocks["14"]]].filter(x=>x[1]!=null);
+    const extent=Math.max(.01,Math.abs(r.gain_pp??0),...entries.flatMap(([k,v])=>[Math.abs(v.lower),Math.abs(v.upper)]))*1.15;
+    const x=v=>320+v/extent*165;
+    let add=svgPlot("robust-intervals",520,190,"Paired gain and three separate resampling intervals");
+    add("line",{x1:x(0),x2:x(0),y1:15,y2:145,stroke:"#9b442e","stroke-dasharray":"4 4"});
+    entries.forEach(([label,v],i)=>{const y=30+i*47;plotText(add,4,y+4,label);add("line",{x1:x(v.lower),x2:x(v.upper),y1:y,y2:y,stroke:"#405f94","stroke-width":3});for(const bound of [v.lower,v.upper])add("line",{x1:x(bound),x2:x(bound),y1:y-5,y2:y+5,stroke:"#405f94","stroke-width":2});add("circle",{cx:x(r.gain_pp),cy:y,r:4,fill:"#9b442e"});plotText(add,4,y+19,signed(v.lower)+" to "+signed(v.upper),"start","#656571",10);});
+    plotText(add,x(-extent),170,fmt(-extent,2),"start");plotText(add,x(0),170,"0","middle");plotText(add,x(extent),170,fmt(extent,2),"end");
+    const gains=r.by_provider.map(p=>p.gain_pp).sort((a,b)=>a-b),max=Math.max(.001,...gains.map(Math.abs))*1.05;
+    add=svgPlot("robust-distribution",520,190,"Sorted provider gains with zero reference");
+    const py=v=>88-v/max*66;
+    add("line",{x1:42,x2:506,y1:py(0),y2:py(0),stroke:"#8c8990","stroke-dasharray":"4 3"});
+    gains.forEach((v,i)=>{const xx=42+i/Math.max(1,gains.length-1)*464;add("line",{x1:xx,x2:xx,y1:py(0),y2:py(v),stroke:v>=0?"#405f94":"#9b442e","stroke-width":2});});
+    plotText(add,35,py(max)+4,fmt(max,2),"end");plotText(add,35,py(0)+4,"0","end");plotText(add,35,py(-max)+4,fmt(-max,2),"end");plotText(add,42,173,"Largest loss");plotText(add,506,173,"Largest gain","end");
+    write("robust-provider-caption",fmt(r.provider_improved)+" improved · "+fmt(r.provider_worse)+" worsened · "+fmt(r.provider_tied)+" tied");
+    const days=r.by_date,dy=Math.max(.001,...days.map(p=>Math.abs(p.gain_pp)))*1.1;
+    add=svgPlot("robust-days",900,220,"Daily mean paired absolute error gain");
+    const yy=v=>102-v/dy*76;
+    add("line",{x1:52,x2:880,y1:yy(0),y2:yy(0),stroke:"#8c8990","stroke-dasharray":"4 3"});
+    days.forEach((p,i)=>{let xx=52+i/Math.max(1,days.length-1)*828;const node=add("line",{x1:xx,x2:xx,y1:yy(0),y2:yy(p.gain_pp),stroke:p.gain_pp>=0?"#405f94":"#9b442e","stroke-width":5});const t=document.createElementNS("http://www.w3.org/2000/svg","title");t.textContent=p.date+" · "+signed(p.gain_pp)+" pp · n="+p.n;node.append(t);});
+    for(const v of [-dy,0,dy])plotText(add,44,yy(v)+4,fmt(v,2),"end");
+    [0,Math.floor((days.length-1)/2),days.length-1].filter(i=>i>=0).forEach(i=>plotText(add,52+i/Math.max(1,days.length-1)*828,205,dayLabel(days[i].date),i===0?"start":i===days.length-1?"end":"middle"));
+    robustProviders();
+}
+function uncertaintyCharts(){
+    const u=d?.uncertainty,period=$("unc-period").value,model=$("unc-model").value,r=period==="overall"?u?.overall:u?.months[period];
+    if(!r)return;
+    const stats=[["Common calibrated dates",fmt(r.common_n)],["Providers",fmt(r.providers)],["Provider residuals",fmt(r.provider_calibrated)],["Pooled fallback",fmt(r.pooled_calibrated)]];
+    $("unc-summary").replaceChildren(...stats.map(([k,v])=>{const b=el("div");b.className="stat";b.append(el("small",k),el("strong",v));return b;}));
+    const sel=r.metrics[model],bins=sel.reliability.filter(b=>b.n>0),max=Math.max(1,...bins.map(b=>b.n));
+    let add=svgPlot("unc-reliability",440,340,"Probability reliability for "+researchNames[model]);
+    const x=v=>52+v*340,y=v=>280-v*250;
+    for(let i=0;i<=4;i++){const v=i/4;add("line",{x1:x(0),x2:x(1),y1:y(v),y2:y(v),stroke:"#d9d5cc"});plotText(add,43,y(v)+4,fmt(v*100)+"%","end");plotText(add,x(v),300,fmt(v*100)+"%","middle");}
+    add("line",{x1:x(0),x2:x(1),y1:y(0),y2:y(1),stroke:"#8c8990","stroke-dasharray":"5 4"});
+    for(const b of bins){const node=add("circle",{cx:x(b.mean_probability),cy:y(b.observed_frequency),r:3+10*Math.sqrt(b.n/max),fill:"#405f94","fill-opacity":.75,stroke:"white"});const t=document.createElementNS("http://www.w3.org/2000/svg","title");t.textContent="Mean predicted "+pct(100*b.mean_probability)+", observed "+pct(100*b.observed_frequency)+", n="+b.n;node.append(t);}
+    plotText(add,222,326,"Mean predicted probability","middle");plotText(add,52,16,"Observed frequency");
+    add=svgPlot("unc-coverage",440,340,"Observed coverage compared with nominal 80 percent");
+    const cx=v=>150+v*240;
+    add("line",{x1:cx(.8),x2:cx(.8),y1:22,y2:264,stroke:"#9b442e","stroke-dasharray":"4 4"});
+    Object.entries(r.metrics).forEach(([k,v],i)=>{const yy=38+i*49;plotText(add,4,yy+12,researchNames[k]);if(v.coverage!=null){add("rect",{x:cx(0),y:yy,width:240*v.coverage,height:16,fill:k.startsWith("ridge")?"#9b442e":"#405f94"});plotText(add,430,yy+12,pct(100*v.coverage),"end");}});
+    plotText(add,cx(.8),285,"80% nominal","middle");plotText(add,cx(0),310,"0%","start");plotText(add,cx(1),310,"100%","end");
+    $("unc-table").replaceChildren(...Object.entries(r.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[researchNames[k],v.coverage==null?"—":pct(100*v.coverage),fmt(v.mean_width_pp,3),fmt(v.interval_score,3),fmt(v.brier,4),fmt(v.fn),fmt(v.fp)].map(v=>el("td",v)));return tr;}));
+    write("unc-note",r.common_n?("Scored "+r.first_scored+" to "+r.last_scored+" · "+fmt(r.events)+" observed threshold events · alert probability 50%. Point forecasts without sufficient prior residuals are excluded for every method."):"No calibrated observations for this period. Warm-up dates are not assigned a probability.");
+}
+function research(){robustCharts();uncertaintyCharts();}
 function source(){
     ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Consolidated publication",d?.audit?.beds?.consolidated_published_on??"—"],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
     $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
     $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
 }
-for(const view of ["monthly","daily","eval","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="source")source();};}
+for(const view of ["monthly","daily","eval","research","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="source")source();};}
 if(d){
     const trusts=[[d.national.code,d.national.name],...d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]))];
     options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
@@ -163,5 +237,10 @@ if(d){
     $("eval-trust").onchange=evaluation;$("e-model").onchange=evaluation;
     $("diag-scope").onchange=diagnostics;$("diag-period").onchange=diagnostics;
     $("ridge-sample").onchange=pooledComparison;
-}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;}
+    for(const id of ["robust-comparison","robust-population"])$(id).onchange=robustCharts;
+    for(const id of ["robust-sort","robust-filter"])$(id).onchange=robustProviders;
+    $("robust-search").oninput=robustProviders;
+    for(const id of ["unc-period","unc-model"])$(id).onchange=uncertaintyCharts;
+    $("robust-export").onclick=()=>{const quote=x=>'"'+String(x??"").replaceAll('"','""')+'"';const safe=x=>typeof x==="string"&&/^[=+@-]/.test(x)?"\'"+x:x;const rows=providerResults();const lines=["provider,name,n,reference_mae,candidate_mae,gain_pp",...rows.map(p=>[p.provider,providerNames.get(p.provider),p.n,p.reference_mae,p.candidate_mae,p.gain_pp].map(v=>quote(safe(v))).join(","))];const url=URL.createObjectURL(new Blob([lines.join("\\r\\n").replaceAll("\\r\\n","\r\n")],{type:"text/csv;charset=utf-8"}));const a=el("a");a.href=url;a.download="paired-provider-results.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+}else{$("nav-daily").disabled=true;$("nav-eval").disabled=true;$("nav-research").disabled=true;}
 orgs();monthly();source();
