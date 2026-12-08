@@ -6,13 +6,18 @@ from pathlib import Path
 from .monthly import load as load_monthly
 from .winter import load as load_winter
 from .verify_source import verify
+from .diagnostics import report as diagnostics_report
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def build(data_root,output,monthly_only=False):
     monthly=load_monthly(data_root)
     daily=None if monthly_only else load_winter(data_root/"nhs_data_2",monthly)
-    if daily:verify(monthly,daily)
+    if daily:
+        verify(monthly,daily)
+        daily["diagnostics"] = diagnostics_report(daily["trusts"])
+        if daily["diagnostics"]["overall"]["common_n"] != daily["cohort"]["common_n"]:
+            raise ValueError("Diagnostics changed the matched comparison sample")
     payload={"monthly":monthly,"daily":daily}
     out=Path(output)
     out.parent.mkdir(parents=True,exist_ok=True)
@@ -21,6 +26,8 @@ def build(data_root,output,monthly_only=False):
     out.write_text(template.replace("__DATA__",json.dumps(payload,allow_nan=False,separators=(",",":")).replace("<","\\u003c")).replace("__SCRIPT__",js),encoding="utf-8")
     print("Monthly:",json.dumps(monthly["summary"]))
     if daily:
+        (out.parent/"forecast-diagnostics.json").write_text(json.dumps(daily["diagnostics"],indent=2,allow_nan=False),encoding="utf-8")
+        print("Diagnostics:",json.dumps(daily["diagnostics"]["overall"]))
         (out.parent/"winter-audit.json").write_text(json.dumps({"summary":daily["summary"],"audit":daily["audit"]},indent=2),encoding="utf-8")
         (out.parent/"cohort-evaluation.json").write_text(json.dumps(daily["cohort"],indent=2,allow_nan=False),encoding="utf-8")
         with (out.parent/"provider-evaluation.csv").open("w",encoding="utf-8",newline="") as f:
