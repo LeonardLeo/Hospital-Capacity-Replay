@@ -10,8 +10,8 @@ class WinterTests(unittest.TestCase):
         h=["Region","Code","Name"];m=["Region","Code","Name"];v=["Region","R01","Example"]
         for d in DATES:
             h.extend([date.fromisoformat(d),None,None])
-            m.extend(["Adult G&A beds available","Adult G&A beds occupied","Occupancy rate"])
-            v.extend([100,95,.95])
+            m.extend(["Adult G&A Beds Open","Adult G&A beds unavailable to non-covid admissions “void”","Adult G&A beds occ'd"])
+            v.extend([100,0,95])
         ws.append(h);ws.append(m);ws.append(v)
         return wb,ws
     def test_realistic_merged_dates(self):
@@ -20,7 +20,7 @@ class WinterTests(unittest.TestCase):
             data,a=extract_sheet(ws,{"R01":"Example"},bed_metric,("open","occupied"))
             self.assertEqual(len(data),126)
             self.assertEqual(data["R01",DATES[0]],{"open":100,"occupied":95})
-            self.assertEqual(a["first_date_columns"],{"open":"D","occupied":"E"})
+            self.assertEqual(a["first_date_columns"],{"open":"D","occupied":"F"})
         finally:wb.close()
     def test_missing_not_zero(self):
         wb,ws=self.fixture()

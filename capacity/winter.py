@@ -59,7 +59,7 @@ def bed_metric(s):
     if not s or any(w in s for w in ("rate","%","proportion","void","paediatric","pediatric","critical")):return None
     if ("core" in s or "escalation" in s) and not ("core" in s and "escalation" in s):return None
     if re.search(r"\b(available|open)\b",s):return "open"
-    if re.search(r"\boccupied\b",s):return "occupied"
+    if re.search(r"\boccupied\b",s) or s.endswith("occ'd"):return "occupied"
     return None
 
 def discharge_metric(s):
@@ -135,6 +135,9 @@ def read_source(path,sheet,providers,classifier,required,group_limit=None):
         records,audit=extract_sheet(wb[sheet],providers,classifier,required,group_limit)
     finally:wb.close()
     audit.update(file=str(path),sha256=sha256(path.read_bytes()).hexdigest())
+    if sheet=="Adult G&A beds":
+        # The published date is printed on the original consolidated worksheet.
+        audit["consolidated_published_on"]="2026-04-02"
     return records,audit
 
 def retrospective(rows,start="2026-01-12",end=END,threshold=95):

@@ -85,3 +85,5 @@ The second command inventories the original workbook layouts before daily mappin
 ### Forecast comparison across providers
 
 `results/cohort-evaluation.json` reports pooled provider-day and equal-provider MAE on common scored dates, RMSE, calibration coverage, Brier score and alert outcomes. `results/provider-evaluation.csv` contains the per-provider comparisons. These scores are retrospective research results, not evidence that one hospital performs better clinically than another. BuildML should only be evaluated against these baselines after a defensible temporal feature contract is established; a generic random train/test split would invalidate the experiment.
+
+The original `Adult G&A beds` worksheet explicitly labels `Adult G&A Beds Open` and `Adult G&A beds occ'd` on row 15; the intervening COVID void column is not included in either count. Its cover states `Published: 02 April 2026`. The date is for this consolidated workbook, not the initial availability of the 126 individual daily observations.
