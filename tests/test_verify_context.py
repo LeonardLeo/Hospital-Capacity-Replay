@@ -8,7 +8,7 @@ from capacity.verify_context import col, count, header_date, sheet_cells
 
 class IndependentContextTests(unittest.TestCase):
     def test_excel_coordinates(self):
-        self.assertEqual([col(i) for i in (1,26,27,52,53,1767)],["A","Z","AA","AZ","BA","BAY"])
+        self.assertEqual([col(i) for i in (1,26,27,52,53,1767)],["A","Z","AA","AZ","BA","BOY"])
 
     def test_calendar_representations(self):
         self.assertEqual(header_date("Monday 24-Nov-25"),"2025-11-24")
