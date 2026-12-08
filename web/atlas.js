@@ -301,6 +301,13 @@ function contextView(){
     write("staff-conflicts",Object.entries(a.covid.staffing).map(([name,r])=>name+": "+r.count+" conflicting date headings").join(" · "));
 }
 function source(){
+    const extra=d?.additional_sources;
+    $("additional-register").hidden=!extra;
+    if(extra){
+        ledger("additional-ledger",[["COVID patient series",fmt(extra.covid.matched_providers)+" providers + England"],["NHS 111 series",fmt(extra.iuc.area_count)+" service areas + England"],["Verified supplementary cells",fmt(extra.covid.verified_cells+extra.iuc.verified_cells)],["Conflicting staffing date headings",fmt(Object.values(extra.covid.staffing).reduce((n,r)=>n+r.count,0))]]);
+        const entries=[["COVID patient workbook",{file:extra.covid.file,sheet:extra.covid.sheet,sha256:extra.covid.sha256,metric:extra.covid.metric,first_column:extra.covid.first_column,date_row:extra.covid.date_row,excluded_rows:extra.covid.excluded_rows}],["NHS 111 workbook",{file:extra.iuc.file,sha256:extra.iuc.sha256,geography:extra.iuc.geography,rate_definitions:extra.iuc.rate_definitions,quality:extra.iuc.quality,sheets:Object.keys(extra.iuc.audit)}],...Object.entries(extra.covid.staffing)];
+        $("additional-details").replaceChildren(...entries.map(([label,info])=>{const item=el("details");item.className="data-details";item.append(el("summary",label),el("pre",JSON.stringify(info,null,2)));return item;}));
+    }
     ledger("source-summary",[["Monthly CSVs",m.summary.files],["Monthly source rows",fmt(m.summary.source_rows)],["Provider-month observations",fmt(m.summary.provider_periods)],["Valid provider-month observations",fmt(m.summary.provider_quality.valid)],["Daily providers",fmt(d?.summary.providers)],["Consolidated publication",d?.audit?.beds?.consolidated_published_on??"—"],["Daily calendar dates",fmt(d?.summary.dates)],["Publication vintage","Unverified"]]);
     $("manifest").replaceChildren(...m.manifest.sort((a,b)=>a.period.localeCompare(b.period)).map(r=>{const tr=el("tr");tr.append(...[r.period,fmt(r.source_rows),r.provider_records,r.sha256].map(v=>el("td",v)));return tr;}));
     $("daily-audit").replaceChildren(...Object.entries(d?.audit??{}).map(([k,v])=>{const detail=el("details");detail.className="data-details";detail.append(el("summary",k+" · "+(v.sheet??v.status)),el("pre",JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k])=>!["date_columns","source_rows"].includes(k))),null,2)));return detail;}));
