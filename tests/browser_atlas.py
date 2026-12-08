@@ -60,6 +60,18 @@ def main():
             page.locator("#eval-trust").select_option("RHM")
             expect(page.locator("#diag-summary")).to_contain_text("10,033")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
+            expect(page.locator("#ridge-table tr")).to_have_count(5)
+            expect(page.locator("#ridge-summary")).to_contain_text("10,033")
+            expect(page.locator("#ridge-plot")).to_contain_text("Ridge")
+            page.locator("#ridge-sample").select_option("complete_context")
+            expect(page.locator("#ridge-summary")).not_to_contain_text("10,033")
+            page.locator("#ridge-sample").select_option("2026-02")
+            expect(page.locator("#ridge-summary")).not_to_contain_text("10,033")
+            page.locator("#ridge-sample").select_option("overall")
+            page.locator("#ridge-contract").locator("..").locator("summary").click()
+            expect(page.locator("#ridge-contract")).to_contain_text("last_training_target")
+            page.locator("#ridge-contract").locator("..").locator("summary").click()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
             page.screenshot(path=screenshots/f"{label}-evaluation.png",full_page=True)
             page.locator("#nav-source").click()
             expect(page.locator("#manifest tr")).to_have_count(24)
