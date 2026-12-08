@@ -334,9 +334,9 @@ function source(){
 for(const view of ["monthly","daily","eval","research","transfer","winter-context","source"]){$("nav-"+view).onclick=()=>{for(const other of ["monthly","daily","eval","research","transfer","winter-context","source"]){$(other).hidden=other!==view;$("nav-"+other).setAttribute("aria-pressed",String(other===view));}if(view==="daily")daily();if(view==="eval")evaluation();if(view==="research")research();if(view==="transfer")transferView();if(view==="winter-context")contextView();if(view==="source")source();};}
 if(d){
     const trusts=[[d.national.code,d.national.name],...d.trusts.map(t=>[t.code,t.name+" ("+t.code+")"]).sort((a,b)=>a[1].localeCompare(b[1]))];
-    options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-02-01";
+    options("trust",trusts,"RHM");options("eval-trust",trusts,"RHM");$("day").value="2026-01-12";
     $("trust").onchange=daily;$("model").onchange=daily;
-    $("day").onchange=()=>{if(!$("day").value||$("day").value<$("day").min||$("day").value>$("day").max)$("day").value="2026-02-01";daily();};
+    $("day").onchange=()=>{if(!$("day").value||$("day").value<$("day").min||$("day").value>$("day").max)$("day").value="2026-01-12";daily();};
     for(const [id,n] of [["day-prev",-1],["day-next",1]])$(id).onclick=()=>{$("day").value=dateMove($("day").value,n);daily();};
     $("reveal").onclick=()=>{const t=selectedTrust(),target=dateMove($("day").value,1),r=t.records.find(r=>r.date===target);write("actual","Consolidated observed outcome: "+pct(r?.occupancy)+" on "+target);$("actual").hidden=false;};
     $("bed-change").oninput=scenario;$("demand-change").oninput=scenario;
