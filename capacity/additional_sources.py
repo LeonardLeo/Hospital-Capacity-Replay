@@ -50,7 +50,9 @@ def covid_source(path, codes):
                 values.append(value)
                 verified+=1
             series[code]={"code":code,"name":name,"row":r,"values":values}
-        if "ENG" not in series or series["ENG"]["values"][0]!=807:raise ValueError("COVID England golden cell mismatch")
+        national=series.get("ENG",{}).get("values",[])
+        if not national or (national[0],national[-1],max(national))!=(807,372,876):raise ValueError("COVID England golden series mismatch")
+        if len(series)!=135 or verified!=17010 or any(v is None for s in series.values() for v in s["values"]):raise ValueError("COVID source coverage changed")
         conflicts={}
         for sheet in ("Total Absences","Covid Absences"):
             rs=list(book[sheet].values)
@@ -130,7 +132,7 @@ def iuc_source(path):
             audits[sheet]={"columns":{k:[get_column_letter(c) for c in v] for k,v in columns.items()},
                            "verified_cells":verified,"excluded_rows":excluded}
         if "ENG" not in areas:raise ValueError("Missing published England NHS 111 series")
-        quality=Counter()
+        quality=Counter({"area_days":0,"incomplete":0,"within60_exceeds_answered":0})
         for area in areas.values():
             m=area["metrics"]
             if m.pop("answered_check")!=m["answered"]:raise ValueError("Repeated answered counts differ across sheets")
@@ -140,9 +142,13 @@ def iuc_source(path):
                 if a is None or b is None or c is None or m["received"][i] is None:quality["incomplete"]+=1
                 if a is not None and b is not None and b>a:quality["within60_exceeds_answered"]+=1
         national=areas["ENG"]["metrics"]
-        for field,expected in (("received",391672),("answered",360276),("abandoned",17597)):
+        for field,expected in (("received",391672),("answered",360276),("within60",270701),("abandoned",17597)):
             # Independent published summary, week ending 29 March.
             if any(v is None for v in national[field][-7:]) or sum(national[field][-7:])!=expected:raise ValueError(f"IUC last-week summary mismatch {field}")
+        if len(areas)!=29 or sum(a["verified_cells"] for a in audits.values())!=18270 or quality["incomplete"] or quality["within60_exceeds_answered"]:
+            raise ValueError("NHS 111 source coverage or count relationships changed")
+        for field,expected in (("received",7187410),("answered",6664893),("within60",5200508),("abandoned",288964)):
+            if sum(national[field])!=expected:raise ValueError(f"NHS 111 full-period checksum mismatch {field}")
         return {"file":str(path),"sha256":IUC_HASH,"dates":DATES,"areas":areas,"audit":audits,
                 "area_count":len(areas)-1,"quality":dict(quality),
                 "verified_cells":sum(a["verified_cells"] for a in audits.values()),
