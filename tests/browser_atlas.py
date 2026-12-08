@@ -3,6 +3,14 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+def capture(page,screenshots,label,view):
+    page.evaluate("window.scrollTo(0,0)")
+    page.screenshot(path=screenshots/f"{label}-{view}.png",full_page=True)
+    if label in ("desktop","mobile"):
+        target=screenshots/"preview"
+        target.mkdir(exist_ok=True)
+        page.screenshot(path=target/f"{label}-{view}.png")
+
 def main():
     screenshots=ROOT/"results"/"atlas-screenshots"
     screenshots.mkdir(parents=True,exist_ok=True)
@@ -15,7 +23,7 @@ def main():
             page.goto((ROOT/"results/atlas.html").as_uri())
             expect(page.locator("#m-occ")).to_have_text("94.8%")
             expect(page.locator("#m-open")).to_have_text("95,225")
-            page.screenshot(path=screenshots/f"{label}-monthly.png",full_page=True)
+            capture(page,screenshots,label,"monthly")
             page.locator("#level").select_option("Provider")
             page.locator("#search").fill("RHM")
             expect(page.locator("#m-table tr")).to_have_count(1)
@@ -41,7 +49,7 @@ def main():
             expect(page.locator("#d-target")).to_have_text("2026-01-13")
             page.locator("#model").select_option("weekday")
             expect(page.locator("#d-cal")).to_contain_text("Same weekday")
-            page.screenshot(path=screenshots/f"{label}-daily.png",full_page=True)
+            capture(page,screenshots,label,"daily")
             page.locator("#nav-eval").click()
             expect(page.locator("#e-target")).to_have_text("77")
             expect(page.locator("#e-table tr")).to_have_count(3)
@@ -72,7 +80,7 @@ def main():
             expect(page.locator("#ridge-contract")).to_contain_text("last_training_target")
             page.locator("#ridge-contract").locator("..").locator("summary").click()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
-            page.screenshot(path=screenshots/f"{label}-evaluation.png",full_page=True)
+            capture(page,screenshots,label,"evaluation")
             page.locator("#nav-research").click()
             expect(page.locator("#research")).to_be_visible()
             expect(page.locator("#robust-headline")).to_contain_text("10,033")
@@ -111,7 +119,7 @@ def main():
             page.locator("#unc-interval").select_option("empirical")
             expect(page.locator("#unc-table tr").nth(3).locator("td").nth(1)).to_have_text(before)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
-            page.screenshot(path=screenshots/f"{label}-research.png",full_page=True)
+            capture(page,screenshots,label,"research")
             page.locator("#nav-transfer").click()
             expect(page.locator("#transfer")).to_be_visible()
             expect(page.locator("#transfer-gain")).to_have_text("9.52%")
@@ -127,7 +135,7 @@ def main():
             expect(page.locator("#failure-table tr").first).not_to_contain_text("JM149")
             page.locator("#failure-provider").select_option("RBV")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
-            page.screenshot(path=screenshots/f"{label}-transfer.png",full_page=True)
+            capture(page,screenshots,label,"transfer")
             page.locator("#nav-winter-context").click()
             expect(page.locator("#winter-context")).to_be_visible()
             expect(page.locator("#covid-provider option")).to_have_count(135)
@@ -157,8 +165,9 @@ def main():
             page.locator("#iuc-week").select_option("119")
             page.locator("#iuc-metric").select_option("received")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
-            page.screenshot(path=screenshots/f"{label}-winter-context.png",full_page=True)
+            capture(page,screenshots,label,"winter-context")
             page.locator("#nav-source").click()
+            expect(page.locator("#source .eyebrow")).to_have_text("07 / Source register")
             expect(page.locator("#manifest tr")).to_have_count(24)
             expect(page.locator("#daily-audit details").first).to_be_visible()
             expect(page.locator("#additional-ledger")).to_contain_text("35,280")
@@ -167,7 +176,7 @@ def main():
             page.locator("#additional-details details").nth(2).locator("summary").click()
             expect(page.locator("#additional-details details").nth(2)).to_contain_text("2025-11-25")
             page.locator("#additional-details details").nth(2).locator("summary").click()
-            page.screenshot(path=screenshots/f"{label}-source.png",full_page=True)
+            capture(page,screenshots,label,"source")
             page.goto((ROOT/"results/monthly-atlas.html").as_uri())
             expect(page.locator("#nav-winter-context")).to_be_disabled()
             expect(page.locator("#nav-transfer")).to_be_disabled()
