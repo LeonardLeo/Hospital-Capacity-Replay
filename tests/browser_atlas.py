@@ -161,6 +161,18 @@ def main():
             page.locator("#nav-source").click()
             expect(page.locator("#manifest tr")).to_have_count(24)
             expect(page.locator("#daily-audit details").first).to_be_visible()
+            expect(page.locator("#additional-ledger")).to_contain_text("35,280")
+            expect(page.locator("#additional-ledger")).to_contain_text("252")
+            expect(page.locator("#additional-details details")).to_have_count(4)
+            page.locator("#additional-details details").nth(2).locator("summary").click()
+            expect(page.locator("#additional-details details").nth(2)).to_contain_text("2025-11-25")
+            page.locator("#additional-details details").nth(2).locator("summary").click()
+            page.screenshot(path=screenshots/f"{label}-source.png",full_page=True)
+            page.goto((ROOT/"results/monthly-atlas.html").as_uri())
+            expect(page.locator("#nav-winter-context")).to_be_disabled()
+            expect(page.locator("#nav-transfer")).to_be_disabled()
+            page.locator("#nav-source").click()
+            expect(page.locator("#additional-register")).to_be_hidden()
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), label
             assert not errors,errors
             page.close()
