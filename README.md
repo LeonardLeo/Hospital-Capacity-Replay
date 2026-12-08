@@ -38,7 +38,11 @@ The browser application is self-contained and does not need a running web server
 | Winter context | Explore confirmed COVID-19 bed counts and separately scoped NHS 111 contact volumes and response rates. |
 | Source register | Review workbook mappings, file hashes, coverage and source definitions. |
 
-Generated browser screenshots and runnable HTML are available in the `nhs-source-audit` artefact from the [validation workflow](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml). Use a successful run for the revision being inspected.
+Generated full-page browser screenshots, runnable HTML, research exports and a checksum manifest are available in the `nhs-source-audit` artefact from the [validation workflow](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/workflows/validate.yml). The viewport previews below are published only after validation.
+
+<!-- ATLAS_SCREENSHOTS_START -->
+[Previously validated application and screenshots (run 151)](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/runs/48172878976)
+<!-- ATLAS_SCREENSHOTS_END -->
 
 ## Run the NHS atlas
 
@@ -81,7 +85,7 @@ Original sources: [2024–25 bed availability](https://www.england.nhs.uk/statis
 | `additional-source-audit.json` | Verified COVID and NHS 111 values, source coordinates and staff date conflicts |
 | `buildml-parity.json` (optional proof) | Version-pinned chronological and provider-disjoint point forecast parity |
 
-For reproduction details, read the [data contract](docs/data-contract.md), [winter source verification](docs/winter-verification.md), [temporal model contract](docs/temporal-model-contract.md), [robustness and uncertainty methodology](docs/forecast-robustness.md) and [provider transfer experiment](docs/provider-transfer.md) and [additional winter source review](docs/additional-winter-sources.md).
+For reproduction details, read the [data contract](docs/data-contract.md), [winter source verification](docs/winter-verification.md), [temporal model contract](docs/temporal-model-contract.md), [robustness and uncertainty methodology](docs/forecast-robustness.md) , [provider transfer experiment](docs/provider-transfer.md), and [additional winter source review](docs/additional-winter-sources.md).
 
 ## BuildML compatibility proof
 
@@ -92,7 +96,7 @@ python -m pip install -r requirements-data.txt "buildml==2.7.1" "scikit-learn==1
 python -m capacity.buildml_parity
 ```
 
-The proof is checked in its own workflow job. See its successful run and generated parity report before claiming compatibility; it does not establish equivalence for other BuildML workflows.
+The proof passed in [validation run 151](https://github.com/LeonardLeo/Hospital-Capacity-Replay/actions/runs/48172878976): 11 pooled fits and 55 provider-disjoint fits reproduced 20,066 scored point forecasts. The largest absolute difference was below 3e-13 percentage points. This establishes equivalence for the fixed point-forecast experiments, not other BuildML workflows.
 
 ## Publication-aware replay
 
@@ -124,8 +128,14 @@ python -m capacity.demo
 python -m capacity.atlas
 PYTHONPATH=. python tests/browser.py
 PYTHONPATH=. python tests/browser_atlas.py
+PYTHONPATH=. python tests/browser_accessibility.py
+python -m capacity.monthly
+python -m capacity.atlas --monthly-only --output results/monthly-atlas.html
+python -m capacity.release_audit
 ```
 
 `python -m capacity.acquire` records discovered source links without inferring publication dates. `python -m capacity.monthly` and `python -m capacity.inspect_workbooks` reproduce source audits independently of the browser.
+
+Source attribution: contains information from NHS England published under the Open Government Licence, where applicable. See [source attribution and release boundaries](docs/source-attribution.md).
 
 This is an independent research prototype using aggregate NHS England statistics. It is not an NHS product, live capacity feed or clinical decision tool.
