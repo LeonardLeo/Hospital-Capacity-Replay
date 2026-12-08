@@ -20,7 +20,7 @@ function chart(id,series,labels,kind="percent"){
     const high=kind==="percent"?100:Math.max(1,...values)*1.08;
     const x=i=>60+i/Math.max(1,labels.length-1)*670,y=v=>218-(v-low)/(high-low)*185;
     for(let i=0;i<5;i++){let v=low+(high-low)*i/4;add("line",{x1:60,x2:730,y1:y(v),y2:y(v),stroke:"#d9d5cc"});add("text",{x:50,y:y(v)+4,"text-anchor":"end",fill:"#656571","font-size":12},fmt(v)+(kind==="percent"?"%":""));}
-    if(kind==="percent"&&low<=95)add("line",{x1:60,x2:730,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
+    if(kind==="percent"&&low<=95&&!id.startsWith("context-"))add("line",{x1:60,x2:730,y1:y(95),y2:y(95),stroke:"#9b442e","stroke-dasharray":"4 5",opacity:.45});
     const steps=Math.min(5,labels.length-1);for(let i=0;i<=steps;i++){const idx=steps?Math.round((labels.length-1)*i/steps):0;add("text",{x:x(idx),y:245,"text-anchor":i===0?"start":i===steps?"end":"middle",fill:"#656571","font-size":12},labels[idx]);}
     for(const s of series){let prev=null;s.values.forEach((v,i)=>{
         if(v.value==null){prev=null;return;}
@@ -103,6 +103,9 @@ function daily(){
 function evaluation(){
     const t=selectedTrust("eval-trust");if(!t)return;
     const e=t.evaluation;
+    const c=d.cohort;
+    write("cohort-summary",fmt(c.common_n)+" common scored provider-days across "+c.providers_with_common_dates+" eligible providers; "+fmt(c.common_calibrated_n)+" common calibrated observations. "+fmt(c.target_n)+" total target provider-days.");
+    $("cohort-table").replaceChildren(...Object.entries(c.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],pct(v.issuance_rate==null?null:100*v.issuance_rate),fmt(v.pooled_mae,2),fmt(v.macro_mae,2),fmt(v.pooled_rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3),fmt(v.fp),fmt(v.fn)].map(x=>el("td",x)));return tr;}));
     write("e-target",e.target_n);write("e-common",e.common_n);write("e-cal",e.common_calibrated_n);
     const maes=Object.values(e.metrics).map(x=>x.mae).filter(x=>x!=null);write("e-best",maes.length?fmt(Math.min(...maes),2):"—");
     $("e-table").replaceChildren(...Object.entries(e.metrics).map(([k,v])=>{const tr=el("tr");tr.append(...[names[k],v.issued,v.point_n,v.calibrated_n,fmt(v.mae,2),fmt(v.rmse,2),pct(v.coverage==null?null:100*v.coverage),fmt(v.brier,3)].map(x=>el("td",x)));return tr;}));

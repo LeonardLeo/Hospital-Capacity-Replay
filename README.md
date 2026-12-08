@@ -81,3 +81,7 @@ python -m capacity.inspect_workbooks
 ```
 
 The second command inventories the original workbook layouts before daily mapping. Monthly summaries must never be substituted for daily replay observations. The original demonstration remains a synthetic publication-vintage experiment. The separate NHS atlas uses the uploaded monthly and consolidated winter sources, with explicit retrospective evaluation. See the `nhs-source-audit` workflow artifact for the audit output.
+
+### Forecast comparison across providers
+
+`results/cohort-evaluation.json` reports pooled provider-day and equal-provider MAE on common scored dates, RMSE, calibration coverage, Brier score and alert outcomes. `results/provider-evaluation.csv` contains the per-provider comparisons. These scores are retrospective research results, not evidence that one hospital performs better clinically than another. BuildML should only be evaluated against these baselines after a defensible temporal feature contract is established; a generic random train/test split would invalidate the experiment.

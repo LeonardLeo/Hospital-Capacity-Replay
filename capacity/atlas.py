@@ -1,6 +1,7 @@
 """Build a self-contained browser research atlas from local NHS sources."""
 import argparse
 import json
+import csv
 from pathlib import Path
 from .monthly import load as load_monthly
 from .winter import load as load_winter
@@ -19,7 +20,16 @@ def build(data_root,output,monthly_only=False):
     print("Monthly:",json.dumps(monthly["summary"]))
     if daily:
         (out.parent/"winter-audit.json").write_text(json.dumps({"summary":daily["summary"],"audit":daily["audit"]},indent=2),encoding="utf-8")
+        (out.parent/"cohort-evaluation.json").write_text(json.dumps(daily["cohort"],indent=2,allow_nan=False),encoding="utf-8")
+        with (out.parent/"provider-evaluation.csv").open("w",encoding="utf-8",newline="") as f:
+            writer=csv.DictWriter(f,fieldnames=["provider","baseline","target_n","common_n","common_calibrated_n","issued","point_n","calibrated_n","mae","rmse","coverage","brier"])
+            writer.writeheader()
+            for t in daily["trusts"]:
+                e=t["evaluation"]
+                for model,metrics in e["metrics"].items():
+                    writer.writerow({"provider":t["code"],"baseline":model,"target_n":e["target_n"],"common_n":e["common_n"],"common_calibrated_n":e["common_calibrated_n"],**metrics})
         print("Winter:",json.dumps(daily["summary"]))
+        print("Cohort:",json.dumps({k:v for k,v in daily["cohort"].items() if k!="quality_by_day"}))
         for name,a in daily["audit"].items():
             print(name,json.dumps({k:v for k,v in a.items() if k not in ("source_rows","date_columns")},ensure_ascii=False))
     return payload

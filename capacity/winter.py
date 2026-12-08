@@ -12,6 +12,7 @@ from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 from .monthly import number
 from .core import quality
+from .cohort import summarize
 from .forecast import shift, quantile
 from statistics import mean
 from math import sqrt
@@ -55,7 +56,8 @@ def date_blocks(rows):
 
 def bed_metric(s):
     # Reject percentages, void beds, subdivisions, and adjusted rates.
-    if not s or any(w in s for w in ("rate","%","proportion","void","core","escalation","paediatric","pediatric","critical")):return None
+    if not s or any(w in s for w in ("rate","%","proportion","void","paediatric","pediatric","critical")):return None
+    if ("core" in s or "escalation" in s) and not ("core" in s and "escalation" in s):return None
     if re.search(r"\b(available|open)\b",s):return "open"
     if re.search(r"\boccupied\b",s):return "occupied"
     return None
@@ -211,4 +213,4 @@ def load(root,monthly):
              "quality":dict(Counter(r["quality"] for t in trusts for r in t["records"])),
              "context_sources":list(context)}
     return {"kind":"official-consolidated-daily","start":START,"end":END,"publication_vintage":"unverified",
-            "trusts":trusts,"audit":audits,"summary":summary}
+            "trusts":trusts,"audit":audits,"summary":summary,"cohort":summarize(trusts)}
