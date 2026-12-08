@@ -47,6 +47,7 @@ jobs:
       - run: playwright install --with-deps chromium
       - run: PYTHONPATH=. python tests/browser_atlas.py
       - run: PYTHONPATH=. python tests/browser_accessibility.py
+      - run: python -m capacity.release_audit
       - uses: actions/upload-artifact@v4
         if: always()
         with:
