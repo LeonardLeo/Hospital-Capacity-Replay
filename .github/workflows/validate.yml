@@ -1,35 +1,146 @@
 name: Validate foundation
 on: [push, pull_request, workflow_dispatch]
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - run: pip install -r requirements-data.txt
       - run: python -m unittest discover -s tests -v
       - run: python -m capacity.demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-evaluations
+          path: |
+            demo/evaluation.json
+            demo/published-evaluation.json
+            demo/index.html
       - run: pip install -r requirements-dev.txt
       - run: playwright install --with-deps chromium
+      - run: rm -f docs/screenshots/*.png
       - run: PYTHONPATH=. python tests/browser.py
       - uses: actions/upload-artifact@v4
         with:
-          name: synthetic-validation
-          path: |
-            demo/evaluation.json
-            docs/screenshots/
+          name: synthetic-browser-screenshots
+          path: docs/screenshots/
+  real-data:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-data.txt
+      - run: python -m capacity.monthly
+      - run: python -m capacity.inspect_workbooks
+      - run: python -m capacity.atlas --monthly-only --output results/monthly-atlas.html
+      - run: python -m capacity.atlas
+      - run: pip install -r requirements-dev.txt
+      - run: playwright install --with-deps chromium
+      - run: PYTHONPATH=. python tests/browser_atlas.py
+      - run: PYTHONPATH=. python tests/browser_accessibility.py
+      - run: python -m capacity.release_audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nhs-source-audit
+          path: results/
   catalogue:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m capacity.acquire
+        # Online discovery is diagnostic; local source validation is a separate job.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: nhs-source-catalogue
           path: data/catalogue.json
+  buildml-parity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements-data.txt "buildml==2.7.1" "scikit-learn==1.6.1" "pandas==2.2.3"
+      - run: python -m capacity.buildml_parity
+      - uses: actions/upload-artifact@v4
+        with:
+          name: buildml-parity
+          path: results/buildml-parity.json
+  publish-atlas-screenshots:
+    # Explicit release commit only; no writes from PR jobs or unrelated pushes.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/portfolio/publication-aware-evaluation' && startsWith(github.event.head_commit.message, 'release: publish atlas screenshots')
+    needs: [tests, real-data, catalogue, buildml-parity]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: nhs-source-audit
+          path: release-artifact
+      - name: Publish verified viewport screenshots
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch=portfolio/publication-aware-evaluation
+          test "$(git ls-remote origin "refs/heads/$branch" | cut -f1)" = "$SOURCE_SHA"
+          mkdir -p docs/atlas-screenshots
+          for device in desktop mobile; do
+            for view in monthly daily evaluation research transfer winter-context source; do
+              file="$device-$view.png"
+              test -s "release-artifact/atlas-screenshots/preview/$file"
+              cp "release-artifact/atlas-screenshots/preview/$file" "docs/atlas-screenshots/$file"
+            done
+          done
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path("docs/atlas-screenshots")
+          files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.glob("*.png"))}
+          assert len(files) == 14
+          (root/"manifest.json").write_text(json.dumps({"source_commit":os.environ["SOURCE_SHA"],"validation_run":os.environ["RUN_ID"],"sha256":files},indent=2)+"\n", encoding="utf-8")
+          views = {"monthly":"Monthly capacity","daily":"Winter replay","evaluation":"Forecast evaluation","research":"Research findings","transfer":"Provider transfer","winter-context":"Winter context","source":"Source register"}
+          gallery = ["# Atlas screenshots", "", "Browser-captured viewport previews from the validated release. Full-page screenshots are in the workflow artefact.", ""]
+          for key, label in views.items():
+              gallery += ["## "+label, "", f"![{label} desktop view](desktop-{key}.png)", "", f"[Mobile view](mobile-{key}.png)", ""]
+          (root/"gallery.md").write_text("\n".join(gallery),encoding="utf-8")
+          readme = Path("README.md")
+          text = readme.read_text(encoding="utf-8")
+          start, end = "<!-- ATLAS_SCREENSHOTS_START -->", "<!-- ATLAS_SCREENSHOTS_END -->"
+          assert text.count(start)==text.count(end)==1
+          block = "\n\n".join([start,
+              "### Monthly capacity",
+              "![Monthly capacity, England and reporting month](docs/atlas-screenshots/desktop-monthly.png)",
+              "### Research findings",
+              "![Paired forecast error research and sensitivity intervals](docs/atlas-screenshots/desktop-research.png)",
+              "### Winter context",
+              "![Confirmed COVID patient trends across the winter](docs/atlas-screenshots/desktop-winter-context.png)",
+              "[All seven desktop and mobile views](docs/atlas-screenshots/gallery.md) · [Screenshot provenance](docs/atlas-screenshots/manifest.json)", end])
+          a,b=text.index(start),text.index(end)+len(end)
+          readme.write_text(text[:a]+block+text[b:],encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/atlas-screenshots README.md
+          git diff --cached --quiet || git commit -m "docs: publish verified atlas screenshots"
+          git push origin "HEAD:refs/heads/$branch"

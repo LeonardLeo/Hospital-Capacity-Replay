@@ -7,3 +7,7 @@ data/*.csv
 data/*.xlsx
 data/catalogue.json
 demo/index.html
+results/
+demo/evaluation.json
+demo/published-evaluation.json
+release-artifact/

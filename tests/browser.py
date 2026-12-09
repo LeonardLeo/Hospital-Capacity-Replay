@@ -1,12 +1,78 @@
 from pathlib import Path
-from playwright.sync_api import sync_playwright,expect
+from playwright.sync_api import sync_playwright, expect
+
 ROOT=Path(__file__).resolve().parents[1]
+
 def main():
- with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None,args=['--no-sandbox'])
-    for w,h,label in [(1440,900,'desktop'),(768,1024,'tablet'),(390,844,'mobile')]:
-        page=browser.new_page(viewport={'width':w,'height':h});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.set_content((ROOT/'demo/index.html').read_text());expect(page.locator('#occupancy')).not_to_have_text('—');expect(page.locator('#actual')).to_be_hidden();expect(page.locator('#target')).to_have_text('2026-01-13');page.screenshot(path=ROOT/f'docs/screenshots/{label}.png',full_page=True)
-        page.locator('#published').click();expect(page.locator('#availability')).to_contain_text('Release dates enforced');expect(page.locator('#last-date')).to_have_text('Observed 2026-01-04');page.locator('#reveal').click();expect(page.locator('#actual')).to_contain_text('Retrospective observed outcome');page.locator('#retrospective').click();expect(page.locator('#actual')).to_be_hidden();expect(page.locator('#last-date')).to_have_text('Observed 2026-01-12');page.locator('#extra').fill('-9999');expect(page.locator('#scenario')).to_have_text('Invalid scenario');page.locator('#extra').fill('20');page.locator('#eval-tab').click();expect(page.locator('#metrics tr')).to_have_count(3);page.screenshot(path=ROOT/f'docs/screenshots/{label}-evaluation.png',full_page=True);assert page.evaluate('document.documentElement.scrollWidth<=innerWidth');assert not errors,errors;page.close();print(label,'passed')
-    browser.close()
+    screens=ROOT/'docs/screenshots'
+    screens.mkdir(parents=True,exist_ok=True)
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path='/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None,args=['--no-sandbox'])
+        for w,h,label in [(1440,1000,'desktop'),(768,1024,'tablet'),(390,844,'mobile')]:
+            page=browser.new_page(viewport={'width':w,'height':h})
+            errors=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.set_content((ROOT/'demo/index.html').read_text())
+            expect(page.locator('#published')).to_have_attribute('aria-pressed','true')
+            expect(page.locator('#occupancy')).not_to_have_text('—')
+            expect(page.locator('#target')).to_have_text('2026-01-13')
+            expect(page.locator('#last-date')).to_have_text('Observed 2026-01-04')
+            expect(page.locator('#age')).to_have_text('8 d')
+            expect(page.locator('#calendar .day')).to_have_count(28)
+            expect(page.locator('#calendar .unknown')).to_have_count(8)
+            expect(page.locator('#compare tr')).to_have_count(3)
+            expect(page.locator('#actual')).to_be_hidden()
+            page.screenshot(path=screens/f'{label}.png',full_page=True)
+            page.locator('#model').select_option('latest_available')
+            expect(page.locator('#calibration')).to_contain_text('Frozen forecasts')
+            expect(page.locator('#prediction')).to_have_text(page.locator('#occupancy').inner_text())
+            page.locator('#reveal').click()
+            expect(page.locator('#actual')).to_contain_text('Retrospective observed outcome')
+            page.locator('#next').click()
+            expect(page.locator('#date')).to_have_value('2026-01-13')
+            expect(page.locator('#actual')).to_be_hidden()
+            page.locator('#prev').click()
+            expect(page.locator('#date')).to_have_value('2026-01-12')
+            page.locator('#retrospective').click()
+            expect(page.locator('#last-date')).to_have_text('Observed 2026-01-12')
+            expect(page.locator('#age')).to_have_text('0 d')
+            expect(page.locator('#calendar .unknown')).to_have_count(0)
+            page.locator('#extra').fill('-9999')
+            expect(page.locator('#scenario')).to_have_text('Invalid scenario')
+            page.locator('#extra').fill('0')
+            page.locator('#occupied').fill('1000')
+            expect(page.locator('#scenario')).to_contain_text('demand / capacity')
+            expect(page.locator('#scenario-short')).not_to_have_text('0')
+            page.locator('#reset-scenario').click()
+            expect(page.locator('#extra')).to_have_value('20')
+            expect(page.locator('#occupied')).to_have_value('0')
+            page.locator('#compare button').nth(1).click()
+            expect(page.locator('#trust')).to_have_value('SIM-B')
+            page.locator('#trust').select_option('SIM-A')
+            page.locator('#published').click()
+            page.locator('#eval-tab').click()
+            expect(page.locator('#eval-title')).to_have_text('Publication-aware evaluation')
+            expect(page.locator('#metrics tr')).to_have_count(3)
+            expect(page.locator('#eval-target')).to_have_text('151')
+            expect(page.locator('#sample')).to_be_enabled()
+            page.locator('#sample').select_option('individual')
+            expect(page.locator('#availability-bars .eval-bar-row')).to_have_count(3)
+            page.screenshot(path=screens/f'{label}-evaluation.png',full_page=True)
+            page.locator('#retrospective').click()
+            expect(page.locator('#eval-title')).to_have_text('Daily availability simulation')
+            expect(page.locator('#sample')).to_be_disabled()
+            page.screenshot(path=screens/f'{label}-daily-evaluation.png',full_page=True)
+            page.locator('#replay-tab').click()
+            page.locator('#date').fill('2025-10-01')
+            page.locator('#date').dispatch_event('change')
+            expect(page.locator('#prev')).to_be_disabled()
+            page.locator('#date').fill('2026-03-30')
+            page.locator('#date').dispatch_event('change')
+            expect(page.locator('#next')).to_be_disabled()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'), label
+            assert not errors,errors
+            page.close()
+            print(label,'passed')
+        browser.close()
+
 if __name__=='__main__':main()

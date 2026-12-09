@@ -1,0 +1,20 @@
+{
+  "source_commit": "e2cee1821bec4c7c887e53feb6e3a42eb18e51c3",
+  "validation_run": "48184058338",
+  "sha256": {
+    "desktop-daily.png": "2ba8bec192e0b2fbe2c7dc510c14a6d0c1da9485e7ec1bebed7d287c182b8f91",
+    "desktop-evaluation.png": "d321a132b94f623797d10e97c70d1178fd1d783d747ba6e07f2ba3e020490619",
+    "desktop-monthly.png": "5b00c664d57ba931239dd3347aa03cf9e273f6be5f0aeba3f432d0694c76971c",
+    "desktop-research.png": "1ea7c49fafd7614e4d3c4b36a864cceac7b9083b0c42e5ceb07b66fb31711d82",
+    "desktop-source.png": "d6d0b76e9af4b7a4c60762f5d3cd5e4ad44e0b4509a90fc199bc77071cb262a3",
+    "desktop-transfer.png": "0270dea32b71cd9f86c0fc318b3e211c92015ff092f4180ab4057135dab79637",
+    "desktop-winter-context.png": "a23c1c67b7f55cbecf25c04f18bba3b6a5faeef50bc9622ea6008fec1f1b5bcc",
+    "mobile-daily.png": "99ff929479c6ef081084dd07626dee54c945e5a5b260a90971bc7e2e5eb38f6d",
+    "mobile-evaluation.png": "698cff6015f4971201451b6e124aed8fa051e4957e599e6b2bde674a576f74db",
+    "mobile-monthly.png": "11acd8c1073200217e504d94b6f86e234c6cb4297f24eec344c75df649e1b69a",
+    "mobile-research.png": "dc9dfe0bb223224b23b5acb5c2dc0895da268e59141c5553eeded4ded8210039",
+    "mobile-source.png": "e654d3bcc74b4fb7281f0134167f9b10ce6dbbaf9782edd300cb381916db5196",
+    "mobile-transfer.png": "53763cc8ce961b6ff6a9fd4070a64436b1e532b70f2f30625ce90126ff3947ca",
+    "mobile-winter-context.png": "2ecc3a29c3da74e2c06ae9eb89a8a24bcea6c1cd0a6897ceac9a8d89650428d8"
+  }
+}
